@@ -5,6 +5,9 @@ import '../../../../core/services/api_consultas_service.dart';
 import '../../../../core/providers/session_provider.dart';
 import '../../../../core/widgets/teclado_tactil.dart';
 import '../../../../core/theme/app_theme.dart';
+import 'turno_informe_page.dart';
+import 'sobres_page.dart';
+import '../../../surtidores/presentation/pages/surtidores_page.dart';
 
 /// Pagina principal de Turnos
 /// Muestra turnos activos y permite iniciar/cerrar turno
@@ -148,6 +151,15 @@ class _TurnosPageState extends State<TurnosPage> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 28),
+                          // ── Operaciones del Turno (4 módulos profesionales con Material Icons) ──
+                          _buildSectionTitle(
+                            icon: Icons.grid_view_rounded,
+                            title: 'Operaciones del Turno',
+                            count: 4,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildModulosTurnoGrid(context),
                         ],
                       ),
                     ),
@@ -155,6 +167,127 @@ class _TurnosPageState extends State<TurnosPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildModulosTurnoGrid(BuildContext context) {
+    final activo = _turnosActivos.isNotEmpty;
+    final promotorId = activo ? (int.tryParse((_turnosActivos.first['personas_id'] ?? '0').toString()) ?? 0) : 0;
+
+    final modulos = [
+      (
+        titulo: 'Información Turno',
+        subtitulo: 'Ventas, medios de pago y caja del promotor',
+        icon: Icons.analytics_outlined,
+        color: const Color(0xFF0F172A),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => TurnoInformePage(esConsolidado: false, promotorId: promotorId)),
+        ),
+      ),
+      (
+        titulo: 'Sobres',
+        subtitulo: 'Consignaciones de efectivo en turno',
+        icon: Icons.mail_outline_rounded,
+        color: const Color(0xFF0070D5),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => SobresPage(promotorId: promotorId)),
+        ),
+      ),
+      (
+        titulo: 'Consolidado Turno',
+        subtitulo: 'Totales globales de la estación en la jornada',
+        icon: Icons.summarize_outlined,
+        color: AppTheme.terpeRed,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const TurnoInformePage(esConsolidado: true)),
+        ),
+      ),
+      (
+        titulo: 'Medidas Tanques',
+        subtitulo: 'Lectura de inventario y tabla de aforo',
+        icon: Icons.propane_tank_outlined,
+        color: const Color(0xFF0B8A08),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SurtidoresPage()),
+        ),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 700 ? 2 : 1;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: modulos.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            crossAxisSpacing: 14,
+            mainAxisSpacing: 14,
+            childAspectRatio: cols == 2 ? 3.2 : 3.6,
+          ),
+          itemBuilder: (context, index) {
+            final m = modulos[index];
+            return Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: activo ? m.onTap : null,
+                borderRadius: BorderRadius.circular(14),
+                child: Opacity(
+                  opacity: activo ? 1.0 : 0.45,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade200),
+                      boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: m.color.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(m.icon, color: m.color, size: 26),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                m.titulo,
+                                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                m.subtitulo,
+                                style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 24),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

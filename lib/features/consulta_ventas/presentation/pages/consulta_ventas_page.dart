@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 import '../../../../core/widgets/responsive.dart';
 import '../widgets/opcion_consulta_card.dart';
 import '../widgets/ventas_placeholder_view.dart';
+import '../widgets/predeterminar_view.dart';
+import '../widgets/consumo_propio_view.dart';
+import '../widgets/facturacion_electronica_view.dart';
+import '../widgets/ventas_app_terpel_view.dart';
 import 'historial_ventas_page.dart';
 import 'ventas_sin_resolver_page.dart';
 import '../../../venta_manual/presentation/venta_manual_view.dart';
@@ -265,13 +269,13 @@ class _ConsultaVentasPageState extends State<ConsultaVentasPage> with SingleTick
       case 0:
         return const _ConsultaVentasVista();
       case 1:
-        return const VentasPlaceholderView(title: 'PREDETERMINAR');
+        return const PredeterminarView();
       case 2:
-        return const VentasPlaceholderView(title: 'CONSUMO PROPIO');
+        return const ConsumoPropioView();
       case 3:
-        return const VentasPlaceholderView(title: 'FACTURACIÓN ELECTRÓNICA');
+        return const FacturacionElectronicaView();
       case 4:
-        return const VentasPlaceholderView(title: 'VENTAS APP TERPEL');
+        return const VentasAppTerpelView();
       case 5:
         return const VentasPlaceholderView(title: 'HISTÓRICA');
       case 6:

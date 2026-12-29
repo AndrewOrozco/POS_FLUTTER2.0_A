@@ -1427,6 +1427,8 @@ class ApiConsultasService {
     int monto = 0,
     int volumen = 0,
     int? promotorId,
+    String? placa,
+    String? observacion,
   }) async {
     try {
       final body = {
@@ -1437,6 +1439,8 @@ class ApiConsultasService {
         'monto': monto,
         'volumen': volumen,
         if (promotorId != null) 'promotor_id': promotorId,
+        if (placa != null && placa.trim().isNotEmpty) 'placa': placa.trim().toUpperCase(),
+        if (observacion != null && observacion.trim().isNotEmpty) 'observacion': observacion.trim(),
       };
 
       final response = await http.post(
@@ -1452,6 +1456,73 @@ class ApiConsultasService {
     } catch (e) {
       debugPrint('[ApiConsultas] Error crearAutorizacionEspecialSurtidor: $e');
       return {'exito': false, 'mensaje': e.toString()};
+    }
+  }
+
+  /// Consultar ventas con estado de Facturación Electrónica de la jornada activa
+  Future<Map<String, dynamic>> getFacturacionElectronica({
+    String estado = 'todas',
+    int limite = 80,
+  }) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/ventas/facturacion-electronica?estado=$estado&limite=$limite');
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200) {
+        return json.decode(response.body) as Map<String, dynamic>;
+      }
+      return {'exito': false, 'mensaje': 'Error HTTP ${response.statusCode}', 'ventas': []};
+    } catch (e) {
+      debugPrint('[ApiConsultas] Error getFacturacionElectronica: $e');
+      return {'exito': false, 'mensaje': e.toString(), 'ventas': []};
+    }
+  }
+
+  /// Consultar ventas procesadas por APP TERPEL en la jornada activa
+  Future<Map<String, dynamic>> getVentasAppTerpel({
+    int promotorId = 0,
+    int limite = 80,
+  }) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/ventas/app-terpel?promotor_id=$promotorId&limite=$limite');
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200) {
+        return json.decode(response.body) as Map<String, dynamic>;
+      }
+      return {'exito': false, 'mensaje': 'Error HTTP ${response.statusCode}', 'ventas': []};
+    } catch (e) {
+      debugPrint('[ApiConsultas] Error getVentasAppTerpel: $e');
+      return {'exito': false, 'mensaje': e.toString(), 'ventas': []};
+    }
+  }
+
+  /// Validar credenciales de supervisor/administrador para operaciones restringidas
+  Future<Map<String, dynamic>> autorizarSupervisor({
+    required String username,
+    required String password,
+    String modulo = 'CONSUMO_PROPIO',
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/auth/autorizar-supervisor'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'username': username.trim(),
+          'password': password.trim(),
+          'modulo': modulo,
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      final body = json.decode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        return body;
+      }
+      return {
+        'exito': false,
+        'mensaje': body['detail']?.toString() ?? 'Credenciales inválidas (HTTP ${response.statusCode})',
+      };
+    } catch (e) {
+      debugPrint('[ApiConsultas] Error autorizarSupervisor: $e');
+      return {'exito': false, 'mensaje': 'Error de conexión al validar credenciales'};
     }
   }
 

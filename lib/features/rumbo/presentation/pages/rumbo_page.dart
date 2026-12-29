@@ -6,6 +6,7 @@ import '../../../../core/services/api_consultas_service.dart';
 import '../../../../core/services/socket_io_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/teclado_tactil.dart';
+import '../../../status_pump/domain/entities/combustible_color.dart';
 import '../../../status_pump/presentation/providers/status_pump_provider.dart';
 
 /// Pantalla RUMBO optimizada - Flujo en una sola pantalla
@@ -480,13 +481,33 @@ class _RumboPageState extends State<RumboPage> {
       appBar: AppBar(
         backgroundColor: AppTheme.terpeRed,
         foregroundColor: Colors.white,
-        title: const Text('RUMBO', style: TextStyle(fontWeight: FontWeight.bold)),
+        elevation: 0,
+        title: const Text('RUMBO', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
         actions: [
+          if (_mangueraSeleccionada != null)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white30),
+                ),
+                child: Text(
+                  _mangueraSeleccionada!.esUrea
+                      ? 'UREA'
+                      : 'Cara ${_mangueraSeleccionada!.cara} · M${_mangueraSeleccionada!.manguera} · ${_mangueraSeleccionada!.productoDescripcion}',
+                  style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
           if (_autorizado || _mensajeError != null)
             TextButton.icon(
               onPressed: _limpiarFormulario,
               icon: const Icon(Icons.refresh, color: Colors.white),
-              label: const Text('Nueva', style: TextStyle(color: Colors.white)),
+              label: const Text('Nueva', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             ),
         ],
       ),
@@ -1109,44 +1130,99 @@ class _RumboPageState extends State<RumboPage> {
   }
 
   Widget _buildFormulario() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Paso 1: Mangueras ──
-          _buildSeccionMangueras(),
-          const SizedBox(height: 16),
-          // ── Paso 2: Kilometraje ──
-          _buildSeccionKilometraje(),
-          const SizedBox(height: 16),
-          // ── Paso 3: Medios ──
-          _buildSeccionMedios(),
-          const SizedBox(height: 16),
-          _buildSeccionIdentificador(),
-          const SizedBox(height: 20),
-          _buildBotonAutorizar(),
-          if (_mensajeError != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.orange),
-              ),
-              child: Text(
-                _mensajeError!,
-                style: TextStyle(
-                  color: Colors.orange.shade800,
-                  fontSize: 14,
-                ),
-              ),
+    final errorBanner = _mensajeError == null
+        ? null
+        : Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.orange),
             ),
-          ],
-        ],
-      ),
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Colors.orange.shade800),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _mensajeError!,
+                    style: TextStyle(color: Colors.orange.shade900, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 880;
+        if (isWide) {
+          // POS 1280x800 / Tablet horizontal: 2 columnas sin scroll forzado
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Columna izquierda: Mangueras + Kilometraje
+                Expanded(
+                  flex: 6,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildSeccionMangueras(),
+                      const SizedBox(height: 14),
+                      _buildSeccionKilometraje(),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Columna derecha: Medio + Lectura/Identificador + Autorizar
+                Expanded(
+                  flex: 5,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildSeccionMedios(),
+                      const SizedBox(height: 14),
+                      _buildSeccionIdentificador(),
+                      const SizedBox(height: 16),
+                      _buildBotonAutorizar(),
+                      if (errorBanner != null) ...[
+                        const SizedBox(height: 12),
+                        errorBanner,
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Celular / Vertical: 1 columna fluida
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSeccionMangueras(),
+              const SizedBox(height: 12),
+              _buildSeccionKilometraje(),
+              const SizedBox(height: 12),
+              _buildSeccionMedios(),
+              const SizedBox(height: 12),
+              _buildSeccionIdentificador(),
+              const SizedBox(height: 16),
+              _buildBotonAutorizar(),
+              if (errorBanner != null) ...[
+                const SizedBox(height: 12),
+                errorBanner,
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1167,16 +1243,23 @@ class _RumboPageState extends State<RumboPage> {
           child: Center(
             child: Text(
               '$step',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
             ),
           ),
         ),
         const SizedBox(width: 10),
         Text(
           title,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF333333)),
+          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: Color(0xFF1E293B)),
         ),
       ],
+    );
+  }
+
+  String _formatPrecioRumbo(double precio) {
+    return precio.toStringAsFixed(0).replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]}.',
     );
   }
 
@@ -1185,89 +1268,131 @@ class _RumboPageState extends State<RumboPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade200),
+        boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildStepHeader(1, 'Seleccione Manguera'),
-          if (_mangueraSeleccionada != null) ...[
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.only(left: 38),
-              child: Text(
-                '${_mangueraSeleccionada!.productoDescripcion} - \$${_mangueraSeleccionada!.productoPrecio.toStringAsFixed(0)}/gal',
-                style: TextStyle(color: AppTheme.terpeRed, fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ),
-          ],
           const SizedBox(height: 14),
           Wrap(
-            spacing: 12, // Equivalent to the padding
-            runSpacing: 12,
+            spacing: 10,
+            runSpacing: 10,
             children: _mangueras.map((m) {
               final seleccionada = _mangueraSeleccionada?.manguera == m.manguera &&
                   _mangueraSeleccionada?.cara == m.cara;
               final esUrea = m.esUrea;
+              final fuelColor = esUrea
+                  ? const Color(0xFF0FAB0B)
+                  : CombustibleColor.fromProducto(m.productoDescripcion);
+
               return GestureDetector(
-                  onTap: m.bloqueado
-                      ? null
-                      : () {
-                          final cambio = _mangueraSeleccionada?.cara != m.cara;
-                          setState(() => _mangueraSeleccionada = m);
-                          if (cambio && _medioSeleccionado != null && _medioSeleccionado!.requiereLector) {
-                            _detenerPollingLector();
-                            _serialController.clear();
-                            _iniciarPollingLector();
-                          }
-                        },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                    decoration: BoxDecoration(
+                onTap: m.bloqueado
+                    ? null
+                    : () {
+                        final cambio = _mangueraSeleccionada?.cara != m.cara;
+                        setState(() => _mangueraSeleccionada = m);
+                        if (cambio && _medioSeleccionado != null && _medioSeleccionado!.requiereLector) {
+                          _detenerPollingLector();
+                          _serialController.clear();
+                          _iniciarPollingLector();
+                        }
+                      },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 162,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: m.bloqueado
+                        ? Colors.grey.shade200
+                        : seleccionada
+                            ? fuelColor
+                            : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
                       color: m.bloqueado
-                          ? Colors.grey.shade200
+                          ? Colors.grey.shade300
                           : seleccionada
-                              ? (esUrea ? const Color(0xFF2E7D32) : AppTheme.terpeRed)
-                              : Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: seleccionada
-                            ? (esUrea ? const Color(0xFF2E7D32) : AppTheme.terpeRed)
-                            : Colors.grey.shade300,
-                        width: seleccionada ? 2 : 1,
-                      ),
+                              ? fuelColor
+                              : fuelColor.withValues(alpha: 0.45),
+                      width: seleccionada ? 2.5 : 1.3,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          esUrea ? Icons.local_gas_station : Icons.local_gas_station,
-                          size: 20,
-                          color: m.bloqueado
-                              ? Colors.grey
-                              : seleccionada
-                                  ? Colors.white
-                                  : (esUrea ? const Color(0xFF2E7D32) : AppTheme.terpeRed),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          esUrea ? 'UREA' : 'Manguera ${m.manguera}',
-                          style: TextStyle(
+                    boxShadow: seleccionada
+                        ? [BoxShadow(color: fuelColor.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 3))]
+                        : null,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.local_gas_station,
+                            size: 18,
                             color: m.bloqueado
                                 ? Colors.grey
                                 : seleccionada
                                     ? Colors.white
-                                    : (esUrea ? const Color(0xFF2E7D32) : const Color(0xFF333333)),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                                    : fuelColor,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              esUrea ? 'UREA' : 'C${m.cara.toString().padLeft(2, '0')} · M${m.manguera}',
+                              style: TextStyle(
+                                color: m.bloqueado
+                                    ? Colors.grey
+                                    : seleccionada
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (seleccionada)
+                            const Icon(Icons.check_circle, color: Colors.white, size: 17),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        m.productoDescripcion.isNotEmpty ? m.productoDescripcion : (esUrea ? 'UREA' : 'COMBUSTIBLE'),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: m.bloqueado
+                              ? Colors.grey
+                              : seleccionada
+                                  ? Colors.white.withValues(alpha: 0.92)
+                                  : Colors.grey.shade700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (m.productoPrecio > 0) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          '\$ ${_formatPrecioRumbo(m.productoPrecio)} / gl',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: m.bloqueado
+                                ? Colors.grey
+                                : seleccionada
+                                    ? Colors.white
+                                    : fuelColor,
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                );
+                ),
+              );
             }).toList(),
           ),
         ],
@@ -1283,8 +1408,9 @@ class _RumboPageState extends State<RumboPage> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: activo ? AppTheme.terpeRed : Colors.grey.shade200, width: activo ? 2 : 1),
+          boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1293,10 +1419,10 @@ class _RumboPageState extends State<RumboPage> {
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: activo ? Colors.red.shade50 : Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: activo ? AppTheme.terpeRed : Colors.grey.shade300,
                   width: activo ? 2 : 1,
@@ -1304,18 +1430,29 @@ class _RumboPageState extends State<RumboPage> {
               ),
               child: Row(
                 children: [
+                  Icon(Icons.speed_rounded, color: activo ? AppTheme.terpeRed : Colors.grey.shade500, size: 26),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       _kmController.text.isEmpty ? '000000' : _kmController.text,
                       style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: _kmController.text.isEmpty ? Colors.grey.shade400 : Colors.black87,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: _kmController.text.isEmpty ? Colors.grey.shade400 : const Color(0xFF0F172A),
                         letterSpacing: 3,
                       ),
                     ),
                   ),
-                  Text('km', style: TextStyle(fontSize: 16, color: Colors.grey.shade500)),
+                  Text('km', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey.shade600)),
+                  if (_kmController.text.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: () => _kmController.clear(),
+                      icon: Icon(Icons.close_rounded, color: Colors.grey.shade500, size: 20),
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Limpiar',
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1330,89 +1467,88 @@ class _RumboPageState extends State<RumboPage> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade200),
+        boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 8, offset: Offset(0, 2))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildStepHeader(3, 'Seleccione Medio'),
           const SizedBox(height: 14),
-          Row(
-            children: _medios.map((medio) {
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _medios.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 2.2,
+            ),
+            itemBuilder: (context, index) {
+              final medio = _medios[index];
               final seleccionado = _medioSeleccionado?.id == medio.id;
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: GestureDetector(
-                    onTap: () {
-                      _detenerPollingLector();
-                      setState(() {
-                        _medioSeleccionado = medio;
-                        _serialController.clear();
-                        _passController.clear();
-                        if (!medio.requiereLector) {
-                          _campoActivo = 'serial';
-                        } else {
-                          _campoActivo = null;
-                          _iniciarPollingLector();
-                        }
-                      });
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-                      decoration: BoxDecoration(
-                        color: seleccionado ? Colors.green.shade50 : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: seleccionado ? Colors.green.shade400 : Colors.grey.shade300,
-                          width: seleccionado ? 2 : 1,
+              return GestureDetector(
+                onTap: () {
+                  _detenerPollingLector();
+                  setState(() {
+                    _medioSeleccionado = medio;
+                    _serialController.clear();
+                    _passController.clear();
+                    if (!medio.requiereLector) {
+                      _campoActivo = 'serial';
+                    } else {
+                      _campoActivo = null;
+                      _iniciarPollingLector();
+                    }
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: seleccionado ? Colors.green.shade50 : Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: seleccionado ? Colors.green.shade600 : Colors.grey.shade300,
+                      width: seleccionado ? 2.2 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: seleccionado ? Colors.green.shade600 : Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          _iconoMedio(medio.icono),
+                          size: 22,
+                          color: seleccionado ? Colors.white : Colors.grey.shade700,
                         ),
                       ),
-                      child: Stack(
-                        children: [
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _iconoMedio(medio.icono),
-                                size: 28,
-                                color: seleccionado ? Colors.green.shade700 : Colors.grey.shade600,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                medio.descripcion,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: seleccionado ? FontWeight.bold : FontWeight.w500,
-                                  color: seleccionado ? Colors.green.shade800 : Colors.grey.shade700,
-                                ),
-                              ),
-                            ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          medio.descripcion,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: seleccionado ? FontWeight.w900 : FontWeight.w700,
+                            color: seleccionado ? Colors.green.shade900 : const Color(0xFF1E293B),
                           ),
-                          if (seleccionado)
-                            Positioned(
-                              top: -2,
-                              right: -2,
-                              child: Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: Colors.green.shade600,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.check, color: Colors.white, size: 14),
-                              ),
-                            ),
-                        ],
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
+                      if (seleccionado)
+                        Icon(Icons.check_circle, color: Colors.green.shade600, size: 20),
+                    ],
                   ),
                 ),
               );
-            }).toList(),
+            },
           ),
         ],
       ),
