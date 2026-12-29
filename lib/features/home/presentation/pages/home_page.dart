@@ -354,6 +354,15 @@ class _HomePageState extends State<HomePage> {
 
   void _onMediosPago(int cara) {
     final provider = context.read<StatusPumpProvider>();
+    if (provider.esConsumoPropio(cara)) {
+      TopNotification.show(
+        context,
+        message: 'Consumo Propio • Cara $cara',
+        subtitle: 'El medio de pago ya es CONSUMO PROPIO (\$ 0) y no se edita',
+        type: NotificationType.info,
+      );
+      return;
+    }
     final surtidor = provider.surtidoresActivos.firstWhere(
       (s) => s.cara == cara,
       orElse: () => SurtidorEstado(surtidorId: 0, cara: cara, manguera: 0, estado: EstadoSurtidor.unknown),
@@ -384,16 +393,19 @@ class _HomePageState extends State<HomePage> {
         final montoActual = surtidorActual?.monto ?? 0.0;
         setState(() => _carasGestionadasMonto[cara] = montoActual);
         provider.marcarVentaGestionada(cara);
+        final esConsumoPropio = provider.esConsumoPropio(cara);
         TopNotification.show(
           context,
           message: 'Datos de factura guardados',
-          subtitle: 'Cara $cara • Seleccione el medio de pago',
+          subtitle: esConsumoPropio
+              ? 'Cara $cara • Consumo Propio (\$ 0)'
+              : 'Cara $cara • Seleccione el medio de pago',
           type: NotificationType.success,
           duration: const Duration(seconds: 4),
         );
-        // Si la venta ya terminó (Fin despacho), abrir Medios de Pago automáticamente
-        // para completar el cobro (Efectivo, Datáfono, Transferencia, etc.)
-        if (surtidorActual != null && surtidorActual.esFinDespacho) {
+        // Si la venta ya terminó (Fin despacho) y NO es Consumo Propio,
+        // abrir Medios de Pago automáticamente para completar el cobro.
+        if (!esConsumoPropio && surtidorActual != null && surtidorActual.esFinDespacho) {
           showMediosPagoBottomSheet(context, surtidorActual);
         }
       }

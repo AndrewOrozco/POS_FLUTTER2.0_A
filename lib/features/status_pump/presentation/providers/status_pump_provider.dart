@@ -73,6 +73,22 @@ class StatusPumpProvider extends ChangeNotifier {
   // Caras con temporizador pausado mientras el promotor opera (Datos Factura / Medios de Pago)
   final Set<int> _carasPausadas = {};
 
+  // Caras autorizadas como CONSUMO PROPIO (medio de pago fijo $0, no editable)
+  final Set<int> _carasConsumoPropio = {};
+
+  bool esConsumoPropio(int cara) => _carasConsumoPropio.contains(cara);
+
+  void marcarCaraConsumoPropio(int cara) {
+    _carasConsumoPropio.add(cara);
+    notifyListeners();
+  }
+
+  void limpiarCaraConsumoPropio(int cara) {
+    if (_carasConsumoPropio.remove(cara)) {
+      notifyListeners();
+    }
+  }
+
   void pausarExpiracion(int cara) {
     _carasPausadas.add(cara);
   }
@@ -389,6 +405,7 @@ class StatusPumpProvider extends ChangeNotifier {
       for (final cara in carasABorrar) {
         debugPrint('[StatusPumpProvider] Cara $cara expiró tiempo de Fin Despacho -> Archivada');
         _surtidores.remove(cara);
+        _carasConsumoPropio.remove(cara);
         if (_caraSeleccionada == cara) {
           _caraSeleccionada = surtidoresActivos.firstOrNull?.cara;
         }

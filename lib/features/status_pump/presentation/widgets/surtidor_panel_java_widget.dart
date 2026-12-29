@@ -307,7 +307,8 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
     final colorProducto = surtidor.colorProducto;
     final esFin = surtidor.esFinDespacho;
     final gestionada = surtidor.gestionaVenta || widget.carasGestionadas.contains(surtidor.cara);
-    final habilitarMediosPago = surtidor.permiteMediosPago;
+    final esConsumoPropio = provider.esConsumoPropio(surtidor.cara);
+    final habilitarMediosPago = surtidor.permiteMediosPago && !esConsumoPropio;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
@@ -453,7 +454,8 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
     final colorProducto = surtidor.colorProducto;
     final esFin = surtidor.esFinDespacho;
     final gestionada = surtidor.gestionaVenta || widget.carasGestionadas.contains(surtidor.cara);
-    final habilitarMediosPago = surtidor.permiteMediosPago;
+    final esConsumoPropio = provider.esConsumoPropio(surtidor.cara);
+    final habilitarMediosPago = surtidor.permiteMediosPago && !esConsumoPropio;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 7, 12, 9),

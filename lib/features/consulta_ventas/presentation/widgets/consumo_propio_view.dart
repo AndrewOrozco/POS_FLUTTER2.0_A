@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/services/api_consultas_service.dart';
 import '../../../../core/widgets/teclado_tactil.dart';
 import '../../../../core/widgets/top_notification.dart';
 import '../../../status_pump/domain/entities/combustible_color.dart';
+import '../../../status_pump/presentation/providers/status_pump_provider.dart';
 
 /// Vista 3 del menú Ventas: CONSUMO PROPIO
 /// Autoriza despachos internos de la estación (tipo_venta = 3 en tabla transacciones
@@ -344,6 +346,8 @@ class _ConsumoPropioViewState extends State<ConsumoPropioView> {
     setState(() => _enviando = false);
 
     if (res['exito'] == true) {
+      final caraNum = (mang['cara'] as num?)?.toInt() ?? 1;
+      context.read<StatusPumpProvider>().marcarCaraConsumoPropio(caraNum);
       final resumen = _esPorValor ? '\$ ${_formatMiles(valor)}' : '$valor GL';
       TopNotification.show(
         context,
