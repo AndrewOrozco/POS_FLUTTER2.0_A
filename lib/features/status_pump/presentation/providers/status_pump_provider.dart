@@ -59,6 +59,8 @@ class StatusPumpProvider extends ChangeNotifier {
 
   // Mapa de surtidores activos (cara -> estado)
   final Map<int, SurtidorEstado> _surtidores = {};
+  // Caras reales configuradas en la estación (cargadas desde /surtidores/mangueras)
+  List<int> _carasConfiguradas = [];
   bool _isConnected = false;
   String _connectionError = '';
 
@@ -67,6 +69,17 @@ class StatusPumpProvider extends ChangeNotifier {
 
   // Placas pendientes de RUMBO (cara -> {placa, clienteNombre})
   final Map<int, _PlacaPendiente> _placasPendientes = {};
+
+  // Caras con temporizador pausado mientras el promotor opera (Datos Factura / Medios de Pago)
+  final Set<int> _carasPausadas = {};
+
+  void pausarExpiracion(int cara) {
+    _carasPausadas.add(cara);
+  }
+
+  void reanudarExpiracion(int cara) {
+    _carasPausadas.remove(cara);
+  }
 
   // Temporizador de 1 segundo para actualizar la cuenta regresiva en pantalla
   Timer? _expiryTimer;
@@ -93,6 +106,37 @@ class StatusPumpProvider extends ChangeNotifier {
   /// Lista de surtidores que están despachando o en ventana de fin de despacho
   List<SurtidorEstado> get surtidoresActivos =>
       _surtidores.values.where((s) => s.estaActivo).toList();
+
+  /// Caras reales configuradas en la estación (unidas con cualquier cara activa recibida)
+  List<int> get carasConfiguradas {
+    final set = <int>{..._carasConfiguradas, ..._surtidores.keys};
+    final list = set.toList()..sort();
+    return list;
+  }
+
+  /// Carga dinámicamente las caras configuradas desde el backend Python (/surtidores/mangueras)
+  Future<void> cargarCarasConfiguradas() async {
+    try {
+      final resp = await ApiConsultasService().obtenerManguerasSurtidores();
+      final data = resp['data'];
+      if (data is List) {
+        final caras = <int>{};
+        for (final item in data) {
+          if (item is Map && item['cara'] != null) {
+            final c = int.tryParse(item['cara'].toString()) ?? 0;
+            if (c > 0) caras.add(c);
+          }
+        }
+        if (caras.isNotEmpty) {
+          _carasConfiguradas = caras.toList()..sort();
+          debugPrint('[StatusPumpProvider] Caras configuradas cargadas: $_carasConfiguradas');
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      debugPrint('[StatusPumpProvider] No se pudieron cargar caras configuradas: $e');
+    }
+  }
 
   int? get caraSeleccionada => _caraSeleccionada;
   bool get isConnected => _isConnected;
@@ -137,6 +181,9 @@ class StatusPumpProvider extends ChangeNotifier {
 
     _socketService.connect(host: host, port: port);
 
+    // Cargar caras reales configuradas en la estación
+    cargarCarasConfiguradas();
+
     // Escuchar notificaciones del backend Python (8020) para confirmaciones de LazoExpress
     _notifSubscription?.cancel();
     _notifSubscription = NotificationWebSocketService().notificationStream.listen((notif) {
@@ -161,8 +208,14 @@ class StatusPumpProvider extends ChangeNotifier {
 
       final existente = _surtidores[cara];
 
-      // Auto-seleccionar la primera cara que aparezca si no hay ninguna seleccionada
-      _caraSeleccionada ??= cara;
+      // Smart Focus: auto-seleccionar la cara activa si no hay ninguna seleccionada
+      // o si la cara actualmente enfocada está en reposo.
+      final actual = _caraSeleccionada != null ? _surtidores[_caraSeleccionada] : null;
+      if (_caraSeleccionada == null || actual == null || !actual.estaActivo) {
+        if (estado.estado != EstadoSurtidor.idle) {
+          _caraSeleccionada = cara;
+        }
+      }
 
       // ─────────────────────────────────────────────────────────────
       // CASO 1: IDLE / EN ESPERA (Estado 100)
@@ -312,6 +365,13 @@ class StatusPumpProvider extends ChangeNotifier {
       for (final entry in _surtidores.entries) {
         final s = entry.value;
         if (s.esFinDespacho && s.deadlineFin != null) {
+          // Si el promotor está operando esta cara (modal abierto), congelar el contador
+          if (_carasPausadas.contains(entry.key)) {
+            _surtidores[entry.key] = s.copyWith(
+              deadlineFin: s.deadlineFin!.add(const Duration(seconds: 1)),
+            );
+            continue;
+          }
           if (ahora.isAfter(s.deadlineFin!)) {
             // CRITERIO 9: Los temporizadores de fin de despacho NO eliminan ventas pendientes de gestión.
             // Solo archivar si YA fue gestionada (gestionaVenta == true o ventaInsertadaEnBd == true).
@@ -347,18 +407,22 @@ class StatusPumpProvider extends ChangeNotifier {
     });
   }
 
-  /// Confirmación recibida de LazoExpress de que la venta fue insertada en BD (ERROR 2)
+  /// Confirmación recibida del backend de que la venta fue insertada en BD.
+  /// Mantiene los 80s disponibles para "Asignar datos" si aún no fue gestionada,
+  /// y solo recorta a 10s si el operario ya había guardado datos durante el despacho.
   void confirmarVentaLazo(int cara, {int? movimientoId}) {
     final existente = _surtidores[cara];
     if (existente == null) return;
 
-    debugPrint('[STATUS_PUMP_AUDIT] Confirmación LazoExpress recibida para cara $cara (movimientoId: $movimientoId)');
+    debugPrint('[STATUS_PUMP_AUDIT] Venta confirmada en BD para cara $cara (movimientoId: $movimientoId, gestionada: ${existente.gestionaVenta})');
+    final nuevoDeadline = existente.gestionaVenta
+        ? DateTime.now().add(const Duration(seconds: tiempoExpiracionGestionadaSegundos))
+        : null;
+
     final actualizado = _confirmarVentaLazoUseCase.execute(
       surtidor: existente,
       movimientoId: movimientoId,
-      nuevoDeadline: DateTime.now().add(
-        const Duration(seconds: tiempoExpiracionGestionadaSegundos),
-      ),
+      nuevoDeadline: nuevoDeadline,
     );
 
     _surtidores[cara] = actualizado;

@@ -2,20 +2,110 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/top_notification.dart';
 import '../../../../core/services/api_consultas_service.dart';
 import '../../../../core/services/payment_websocket_service.dart';
 import '../../../status_pump/presentation/providers/status_pump_provider.dart';
 import '../../../status_pump/domain/entities/surtidor_estado.dart';
 
 /// Función reutilizable para mostrar el bottom sheet de medios de pago.
-/// Se puede llamar desde HomePage o desde StatusPumpPage.
+/// Si el promotor intenta cerrarlo por error (tocando fuera o deslizando),
+/// muestra una confirmación Sí / No para evitar dejar ventas mal cobradas.
 void showMediosPagoBottomSheet(BuildContext context, SurtidorEstado surtidor) {
-  showModalBottomSheet(
+  final pumpProvider = context.read<StatusPumpProvider>();
+  pumpProvider.pausarExpiracion(surtidor.cara);
+
+  showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => MediosPagoBottomSheet(surtidor: surtidor),
-  );
+  ).then((guardado) async {
+    if (guardado == true || !context.mounted) {
+      pumpProvider.reanudarExpiracion(surtidor.cara);
+      return;
+    }
+
+    final confirmarSalir = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 30),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                '¿Dejar en EFECTIVO?',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'No seleccionaste otro medio de pago para la Cara ${surtidor.cara}.\n\n'
+          'Si sales ahora, la venta se cerrará en EFECTIVO y no podrás modificarlo desde pista.',
+          style: const TextStyle(fontSize: 14.5, height: 1.35),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(dialogCtx, false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.terpeRed,
+                      side: const BorderSide(color: AppTheme.terpeRed, width: 1.6),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('NO, VOLVER', style: TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(dialogCtx, true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.terpeRed,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text('SÍ, DEJAR ASÍ', style: TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (!context.mounted) {
+      pumpProvider.reanudarExpiracion(surtidor.cara);
+      return;
+    }
+    if (confirmarSalir != true) {
+      // El promotor tocó "NO, VOLVER" -> reabrir el selector manteniendo el contador congelado
+      showMediosPagoBottomSheet(context, surtidor);
+      return;
+    }
+
+    pumpProvider.reanudarExpiracion(surtidor.cara);
+    TopNotification.show(
+      context,
+      message: 'Venta cerrada en EFECTIVO',
+      subtitle: 'Cara ${surtidor.cara} • Registro completado',
+      type: NotificationType.warning,
+      duration: const Duration(seconds: 4),
+    );
+  });
 }
 
 // ============================================================
@@ -58,7 +148,17 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
   }
 
   Future<void> _cargarMedios() async {
-    final medios = await _apiService.getMediosPago(traerEfectivo: true);
+    final rawMedios = await _apiService.getMediosPago(traerEfectivo: true);
+    // Deduplicar por nombre normalizado (evita mostrar APP TERPEL dos veces)
+    final vistos = <String>{};
+    final medios = <MedioPagoConsulta>[];
+    for (final m in rawMedios) {
+      final key = m.nombre.trim().toUpperCase();
+      if (vistos.add(key)) {
+        medios.add(m);
+      }
+    }
+    if (!mounted) return;
     setState(() {
       _medios = medios;
       _seleccionado = medios.firstWhere(
@@ -67,6 +167,17 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
       );
       _isLoading = false;
     });
+  }
+
+  bool _esMedioFrecuente(MedioPagoConsulta medio) {
+    final n = medio.nombre.toUpperCase();
+    return n.contains('EFECTIVO') ||
+        n.contains('DATAFONO') ||
+        n.contains('APP TERPEL') ||
+        n.contains('APPTERPEL') ||
+        n.contains('GOPASS') ||
+        n.contains('TRANSFER') ||
+        n.contains('CREDITO');
   }
 
   // ============================================================
@@ -174,8 +285,43 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
     }
     
     setState(() => _guardando = true);
-    
-    // Guardar en ventas_curso (igual que Java desde Status Pump)
+
+    final surtidorVivo = context.read<StatusPumpProvider>().getSurtidor(widget.surtidor.cara) ?? widget.surtidor;
+
+    // Si la venta ya terminó (Fin despacho), ya está en ct_movimientos -> actualizar medio definitivo en BD
+    if (surtidorVivo.esFinDespacho && !_esAppTerpel && !_esGopass) {
+      int? movId = surtidorVivo.idMovimiento > 0 ? surtidorVivo.idMovimiento : null;
+      if (movId == null) {
+        final activa = await _apiService.getVentaActivaPorCara(surtidorVivo.cara);
+        movId = activa.movimientoId;
+      }
+      if (movId != null) {
+        final upd = await _apiService.actualizarMediosPago(
+          movimientoId: movId,
+          mediosPagos: [
+            MedioPagoParaGuardar(
+              ctMediosPagosId: _seleccionado!.id,
+              descripcion: _seleccionado!.nombre,
+              valorTotal: surtidorVivo.monto,
+              valorRecibido: surtidorVivo.monto,
+              codigoDian: _seleccionado!.codigoDian,
+            ),
+          ],
+        );
+        if (!mounted) return;
+        Navigator.pop(context, true);
+        TopNotification.show(
+          context,
+          message: upd.success ? 'Pago guardado: ${_seleccionado!.nombre}' : upd.message,
+          subtitle: upd.success ? 'Mov #$movId • \$ ${_formatNumber(surtidorVivo.monto)}' : null,
+          type: upd.success ? NotificationType.success : NotificationType.error,
+          duration: const Duration(seconds: 4),
+        );
+        return;
+      }
+    }
+
+    // Venta en curso -> guardar en ventas_curso (igual que Java desde Status Pump)
     final response = await _apiService.guardarMedioVentaCurso(
       cara: widget.surtidor.cara,
       medioPagoId: _seleccionado!.id,
@@ -206,22 +352,18 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
       
       // Solo guardar el medio y cerrar. El envío al orquestador se hace cuando
       // la venta termina de despachar (StatusPumpProvider emite appTerpelTerminadaStream)
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(children: [
-            Icon(Icons.phone_iphone, color: Colors.white),
-            SizedBox(width: 12),
-            Text('APP TERPEL asignado - Se enviará al finalizar despacho'),
-          ]),
-          backgroundColor: Color(0xFF6A1B9A),
-          duration: Duration(seconds: 3),
-        ),
+      Navigator.pop(context, true);
+      TopNotification.show(
+        context,
+        message: 'APP TERPEL asignado',
+        subtitle: 'Se enviará al finalizar el despacho',
+        type: NotificationType.info,
+        duration: const Duration(seconds: 4),
       );
       return;
     }
     
-    Navigator.pop(context);
+    Navigator.pop(context, true);
     
     // Mensaje de éxito personalizado
     String mensajeExito;
@@ -231,18 +373,11 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
       mensajeExito = response.message;
     }
     
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(response.success ? Icons.check_circle : Icons.error, color: Colors.white),
-            const SizedBox(width: 12),
-            Expanded(child: Text(mensajeExito)),
-          ],
-        ),
-        backgroundColor: response.success ? Colors.green : Colors.red,
-        duration: const Duration(seconds: 3),
-      ),
+    TopNotification.show(
+      context,
+      message: mensajeExito,
+      type: response.success ? NotificationType.success : NotificationType.error,
+      duration: const Duration(seconds: 4),
     );
   }
   
@@ -430,17 +565,10 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Chips de medios de pago
+                    // Medios de pago agrupados: Frecuentes arriba (táctiles grandes) + Otros / Bonos abajo
                     _isLoading
                         ? const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: AppTheme.terpeRed))
-                        : Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Wrap(
-                              spacing: 10,
-                              runSpacing: 10,
-                              children: _medios.map((medio) => _buildMedioChip(medio)).toList(),
-                            ),
-                          ),
+                        : _buildSeccionesMedios(),
                     if (_esGopass) _buildGopassSection(),
                     if (_esAppTerpel) _buildAppTerpelSection(),
                   ],
@@ -462,6 +590,7 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
   // ============================================================
 
   Widget _buildHeader() {
+    final surtidorVivo = context.watch<StatusPumpProvider>().getSurtidor(widget.surtidor.cara) ?? widget.surtidor;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
@@ -477,15 +606,64 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('MEDIO DE PAGO', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                Text('Cara ${widget.surtidor.cara} - ${widget.surtidor.producto}', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                Text('Cara ${surtidorVivo.cara} - ${surtidorVivo.producto}', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
               ],
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(color: AppTheme.terpeRed, borderRadius: BorderRadius.circular(10)),
-            child: Text('\$ ${_formatNumber(widget.surtidor.monto)}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+            child: Text('\$ ${_formatNumber(surtidorVivo.monto)}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSeccionesMedios() {
+    final frecuentes = _medios.where(_esMedioFrecuente).toList();
+    final otros = _medios.where((m) => !_esMedioFrecuente(m)).toList();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (frecuentes.isNotEmpty) ...[
+            Text(
+              'FRECUENTES',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.0,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: frecuentes.map((m) => _buildMedioChip(m, grande: true)).toList(),
+            ),
+          ],
+          if (otros.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              'OTROS MEDIOS Y BONOS',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.0,
+                color: Colors.grey.shade500,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: otros.map((m) => _buildMedioChip(m, grande: false)).toList(),
+            ),
+          ],
         ],
       ),
     );
@@ -496,7 +674,7 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       child: SizedBox(
         width: double.infinity,
-        height: 50,
+        height: 54,
         child: ElevatedButton.icon(
           onPressed: _puedeGuardar ? _guardar : null,
           icon: _guardando
@@ -703,13 +881,16 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
   // Chips de medios de pago
   // ============================================================
 
-  Widget _buildMedioChip(MedioPagoConsulta medio) {
+  Widget _buildMedioChip(MedioPagoConsulta medio, {bool grande = false}) {
     final isSelected = _seleccionado?.id == medio.id;
     return GestureDetector(
       onTap: () => _seleccionarMedio(medio),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: grande ? 20 : 14,
+          vertical: grande ? 15 : 11,
+        ),
         decoration: BoxDecoration(
           color: isSelected ? AppTheme.terpeRed : Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -717,10 +898,10 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
           boxShadow: isSelected ? [BoxShadow(color: AppTheme.terpeRed.withAlpha(40), blurRadius: 8, offset: const Offset(0, 2))] : null,
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(_getIconoMedio(medio.nombre), size: 20, color: isSelected ? Colors.white : Colors.grey.shade700),
+          Icon(_getIconoMedio(medio.nombre), size: grande ? 22 : 19, color: isSelected ? Colors.white : Colors.grey.shade700),
           const SizedBox(width: 8),
-          Text(medio.nombre, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isSelected ? Colors.white : Colors.black87)),
-          if (isSelected) ...[const SizedBox(width: 6), const Icon(Icons.check_circle, size: 18, color: Colors.white)],
+          Text(medio.nombre, style: TextStyle(fontSize: grande ? 14.5 : 13, fontWeight: FontWeight.w700, color: isSelected ? Colors.white : Colors.black87)),
+          if (isSelected) ...[const SizedBox(width: 6), const Icon(Icons.check_circle, size: 19, color: Colors.white)],
         ]),
       ),
     );
@@ -748,7 +929,7 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
     if (number >= 1000) {
       return number.toStringAsFixed(0).replaceAllMapped(
         RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-        (Match m) => '${m[1]},',
+        (Match m) => '${m[1]}.',
       );
     }
     return number.toStringAsFixed(0);

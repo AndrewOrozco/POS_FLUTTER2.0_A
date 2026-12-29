@@ -35,14 +35,6 @@ class SurtidorPanelJavaWidget extends StatefulWidget {
 }
 
 class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
-  List<int> _todasLasCaras = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _todasLasCaras = [1, 2, 3, 4];
-  }
-
   String _formatMiles(num valor) {
     final entero = valor.toInt();
     return entero.toString().replaceAllMapped(
@@ -72,9 +64,7 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
           return const SizedBox.shrink();
         }
 
-        final caras = _todasLasCaras.isNotEmpty
-            ? _todasLasCaras
-            : (surtidores.map((s) => s.cara).toSet().toList()..sort());
+        final caras = provider.carasConfiguradas;
 
         if (caras.isEmpty && surtidores.isEmpty) {
           return const SizedBox.shrink();
@@ -101,29 +91,29 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
 
               return ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: isHorizontal ? 760 : 500,
+                  maxWidth: isHorizontal ? 940 : double.infinity,
                 ),
                 child: Container(
                   margin: EdgeInsets.fromLTRB(
-                    isHorizontal ? 10 : 12,
-                    isHorizontal ? 2 : 4,
-                    isHorizontal ? 10 : 12,
-                    isHorizontal ? 4 : 6,
+                    isHorizontal ? 14 : 10,
+                    isHorizontal ? 8 : 6,
+                    isHorizontal ? 14 : 10,
+                    isHorizontal ? 8 : 8,
                   ),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
                     boxShadow: const [
                       BoxShadow(
-                        color: Color(0x18000000),
-                        blurRadius: 8,
-                        offset: Offset(0, 3),
+                        color: Color(0x22000000),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
                       ),
                     ],
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(13),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -171,8 +161,8 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
       width: double.infinity,
       color: CombustibleColor.headerDark,
       padding: EdgeInsets.symmetric(
-        vertical: isHorizontal ? 5 : 6,
-        horizontal: 10,
+        vertical: isHorizontal ? 10 : 9,
+        horizontal: 14,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -181,22 +171,27 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
             'CARA',
             style: TextStyle(
               color: Colors.white70,
-              fontSize: 10.5,
+              fontSize: 13,
               fontWeight: FontWeight.w900,
-              letterSpacing: 1.5,
+              letterSpacing: 1.6,
             ),
           ),
           const SizedBox(width: 10),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: caras.map((c) {
-              return _buildCaraChip(
-                c,
-                c == caraSeleccionada,
-                provider,
-                isHorizontal: isHorizontal,
-              );
-            }).toList(),
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: caras.map((c) {
+                  return _buildCaraChip(
+                    c,
+                    c == caraSeleccionada,
+                    provider,
+                    isHorizontal: isHorizontal,
+                  );
+                }).toList(),
+              ),
+            ),
           ),
         ],
       ),
@@ -218,23 +213,26 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
         ? surtidor.colorProducto
         : CombustibleColor.diesel;
 
-    final double chipWidth = isHorizontal ? 42 : 44;
-    final double chipHeight = isHorizontal ? 28 : 30;
-    final double chipFontSize = isHorizontal ? 13.5 : 15;
+    final double chipWidth = isHorizontal ? 68 : 58;
+    final double chipHeight = isHorizontal ? 48 : 44;
+    final double chipFontSize = isHorizontal ? 19 : 17;
 
     return GestureDetector(
       onTap: () => provider.seleccionarCara(cara),
       child: Container(
         width: chipWidth,
         height: chipHeight,
-        margin: const EdgeInsets.symmetric(horizontal: 3),
+        margin: const EdgeInsets.symmetric(horizontal: 5),
         decoration: BoxDecoration(
           color: isSelected ? Colors.white : CombustibleColor.idleBg,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           border: isSelected
-              ? Border.all(color: const Color(0xFFFFC107), width: 2.0)
+              ? Border.all(
+                  color: esActivo ? colorProducto : Colors.white70,
+                  width: 3.0,
+                )
               : (esActivo
-                  ? Border.all(color: colorProducto.withValues(alpha: 0.8), width: 1.2)
+                  ? Border.all(color: colorProducto.withValues(alpha: 0.9), width: 1.8)
                   : null),
         ),
         child: Stack(
@@ -256,13 +254,13 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
                 ),
                 const SizedBox(height: 1.5),
                 Container(
-                  height: isSelected ? 2.5 : 1.5,
-                  width: isSelected ? (chipWidth * 0.55) : (chipWidth * 0.45),
+                  height: isSelected ? 3.5 : 2.0,
+                  width: isSelected ? (chipWidth * 0.6) : (chipWidth * 0.48),
                   decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFFFFC107)
-                        : (esActivo ? colorProducto : Colors.white30),
-                    borderRadius: BorderRadius.circular(1),
+                    color: esActivo
+                        ? colorProducto
+                        : (isSelected ? const Color(0xFF001333) : Colors.white30),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ],
@@ -355,7 +353,7 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
                   contenido: Text(
                     '\$ ${_formatMiles(surtidor.precioUnidad)}',
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 22,
                       fontWeight: FontWeight.w900,
                       color: Color(0xFF001333),
                     ),
@@ -367,11 +365,11 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
               Expanded(
                 child: _buildMetricBox(
                   titulo: 'IMPORTE',
-                  contenido: esFin
+                  contenido: (esFin || surtidor.monto > 0)
                       ? Text(
                           '\$ ${_formatMiles(surtidor.monto)}',
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 22,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF001333),
                           ),
@@ -384,11 +382,11 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
               Expanded(
                 child: _buildMetricBox(
                   titulo: 'CANTIDAD (GL)',
-                  contenido: esFin
+                  contenido: (esFin || surtidor.volumen > 0)
                       ? Text(
                           _formatGalones(surtidor.volumen),
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 22,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF001333),
                           ),
@@ -518,7 +516,7 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
                   contenido: Text(
                     '\$ ${_formatMiles(surtidor.precioUnidad)}',
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 26,
                       fontWeight: FontWeight.w900,
                       color: Color(0xFF001333),
                     ),
@@ -531,11 +529,11 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
                 child: _buildMetricBox(
                   titulo: 'IMPORTE',
                   compact: false,
-                  contenido: esFin
+                  contenido: (esFin || surtidor.monto > 0)
                       ? Text(
                           '\$ ${_formatMiles(surtidor.monto)}',
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 26,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF001333),
                           ),
@@ -544,16 +542,16 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
                       : _buildSpinner(),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: _buildMetricBox(
                   titulo: 'CANTIDAD (GL)',
                   compact: false,
-                  contenido: esFin
+                  contenido: (esFin || surtidor.volumen > 0)
                       ? Text(
                           _formatGalones(surtidor.volumen),
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 26,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF001333),
                           ),
@@ -645,48 +643,48 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
         );
       }
 
-      // Venta terminada NO gestionada -> Botón "Asignar datos"
+      // Venta terminada NO gestionada -> Botón "Asignar datos" (rojo activo)
       return SizedBox(
         width: double.infinity,
-        height: 50,
+        height: 52,
         child: ElevatedButton.icon(
           onPressed: () => widget.onGestionarVenta?.call(surtidor.cara),
-          icon: const Icon(Icons.volunteer_activism_outlined, size: 18, color: Color(0xFF1E293B)),
+          icon: const Icon(Icons.volunteer_activism_outlined, size: 20, color: Colors.white),
           label: const Text(
             'Asignar datos',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: FontWeight.w900,
-              color: Color(0xFF1E293B),
+              color: Colors.white,
             ),
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE2E8F0),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            elevation: 1,
+            backgroundColor: CombustibleColor.botonAccionBg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            elevation: 2,
           ),
         ),
       );
     }
 
-    // Modo Despacho: 2 botones apilados verticalmente
+    // Modo Despacho: 2 botones apilados verticalmente (altura táctil 52px para POS 1280x800)
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
           width: double.infinity,
-          height: 38,
+          height: 52,
           child: ElevatedButton.icon(
             onPressed: gestionada ? null : () => widget.onGestionarVenta?.call(surtidor.cara),
             icon: Icon(
               gestionada ? Icons.check_circle : Icons.volunteer_activism_outlined,
-              size: 16,
+              size: 20,
               color: Colors.white,
             ),
             label: Text(
               gestionada ? 'Datos guardados' : 'Gestionar venta',
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 15,
                 fontWeight: FontWeight.w900,
                 color: Colors.white,
               ),
@@ -695,23 +693,23 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: gestionada ? Colors.green.shade700 : CombustibleColor.botonAccionBg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 1,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              elevation: 2,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          height: 38,
+          height: 52,
           child: ElevatedButton.icon(
             onPressed: habilitarMediosPago ? () => widget.onMediosPago?.call(surtidor.cara) : null,
-            icon: const Icon(Icons.credit_card_outlined, size: 16, color: Colors.white),
+            icon: const Icon(Icons.credit_card_outlined, size: 20, color: Colors.white),
             label: const Text(
               'Medios de Pago',
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 15,
                 fontWeight: FontWeight.w900,
                 color: Colors.white,
               ),
@@ -721,9 +719,9 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
             style: ElevatedButton.styleFrom(
               backgroundColor: CombustibleColor.botonAccionBg,
               disabledBackgroundColor: CombustibleColor.botonDisabledBg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 1,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              elevation: 2,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           ),
         ),
@@ -741,13 +739,13 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
     bool compact = false,
   }) {
     return Container(
-      height: compact ? 44 : 50,
+      height: compact ? 64 : 78,
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.max,
@@ -758,15 +756,15 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
             titulo,
             style: TextStyle(
               color: const Color(0xFF8B0000),
-              fontSize: compact ? 9.5 : 10.5,
+              fontSize: compact ? 11 : 12.5,
               fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
+              letterSpacing: 0.6,
               height: 1.0,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -894,25 +892,25 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
         );
       }
 
-      // Venta terminada NO gestionada -> Botón activo "Asignar datos"
+      // Venta terminada NO gestionada -> Botón activo "Asignar datos" (rojo activo)
       return SizedBox(
         width: double.infinity,
-        height: btnHeight,
+        height: 52,
         child: ElevatedButton.icon(
           onPressed: () => widget.onGestionarVenta?.call(surtidor.cara),
-          icon: const Icon(Icons.volunteer_activism_outlined, size: 17, color: Color(0xFF1E293B)),
+          icon: const Icon(Icons.volunteer_activism_outlined, size: 20, color: Colors.white),
           label: const Text(
             'Asignar datos',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: FontWeight.w900,
-              color: Color(0xFF1E293B),
+              color: Colors.white,
             ),
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE2E8F0),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            elevation: 1,
+            backgroundColor: CombustibleColor.botonAccionBg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            elevation: 2,
           ),
         ),
       );

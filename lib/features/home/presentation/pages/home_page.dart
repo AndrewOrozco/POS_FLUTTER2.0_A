@@ -281,16 +281,12 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     
     // Solo informar al promotor que el pago se está procesando
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(children: [
-          const Icon(Icons.phone_iphone, color: Colors.white),
-          const SizedBox(width: 12),
-          Expanded(child: Text('APP TERPEL cara ${evento.cara} - Pago en proceso, esperando respuesta...')),
-        ]),
-        backgroundColor: const Color(0xFF6A1B9A),
-        duration: const Duration(seconds: 5),
-      ),
+    TopNotification.show(
+      context,
+      message: 'APP TERPEL • Cara ${evento.cara}',
+      subtitle: 'Pago en proceso, esperando respuesta...',
+      type: NotificationType.info,
+      duration: const Duration(seconds: 5),
     );
   }
 
@@ -373,32 +369,33 @@ class _HomePageState extends State<HomePage> {
       orElse: () => SurtidorEstado(surtidorId: 0, cara: cara, manguera: 0, estado: EstadoSurtidor.unknown),
     );
 
+    provider.pausarExpiracion(cara);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => GestionarVentaPage(surtidor: surtidor),
       ),
     ).then((resultado) {
+      provider.reanudarExpiracion(cara);
       if (resultado == true && mounted) {
-        // Guardar el monto actual para detectar venta nueva
-        final montoActual = provider.surtidoresActivos
+        final surtidorActual = provider.surtidoresActivos
             .where((s) => s.cara == cara)
-            .map((s) => s.monto)
-            .firstOrNull ?? 0.0;
+            .firstOrNull;
+        final montoActual = surtidorActual?.monto ?? 0.0;
         setState(() => _carasGestionadasMonto[cara] = montoActual);
         provider.marcarVentaGestionada(cara);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle, color: Colors.white),
-                SizedBox(width: 12),
-                Text('Datos de factura guardados'),
-              ],
-            ),
-            backgroundColor: Colors.green,
-          ),
+        TopNotification.show(
+          context,
+          message: 'Datos de factura guardados',
+          subtitle: 'Cara $cara • Seleccione el medio de pago',
+          type: NotificationType.success,
+          duration: const Duration(seconds: 4),
         );
+        // Si la venta ya terminó (Fin despacho), abrir Medios de Pago automáticamente
+        // para completar el cobro (Efectivo, Datáfono, Transferencia, etc.)
+        if (surtidorActual != null && surtidorActual.esFinDespacho) {
+          showMediosPagoBottomSheet(context, surtidorActual);
+        }
       }
     });
   }
@@ -647,8 +644,11 @@ class _HomePageState extends State<HomePage> {
             } else if (index == 3) {
               final session = Provider.of<SessionProvider>(context, listen: false);
               if (session.promotoresActivos.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Debe abrir un turno primero'), backgroundColor: Colors.red),
+                TopNotification.show(
+                  context,
+                  message: 'Debe abrir un turno primero',
+                  type: NotificationType.warning,
+                  duration: const Duration(seconds: 4),
                 );
                 setState(() => _selectedBottomNav = 0);
                 return;

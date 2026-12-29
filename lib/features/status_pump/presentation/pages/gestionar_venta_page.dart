@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/top_notification.dart';
 import '../../../../core/services/api_consultas_service.dart';
 import '../../../../core/services/lazo_express_api_service.dart';
 import '../../../../core/widgets/teclado_tactil.dart';
@@ -62,6 +63,19 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
   bool _facturacionElectronica = false;
   String _nombreAcumulador = '';
   String _nombreFE = '';
+  String _ultimaIdentificacionConsultada = '';
+  bool _modoContingencia = false;
+
+  /// Regla de negocio: solo permite GUARDAR si es Consumidor Final,
+  /// o si el documento digitado ya fue consultado con éxito (o autorizado en modo contingencia/Outbox).
+  bool get _puedeGuardar {
+    if (_guardando || _consultandoCliente) return false;
+    if (_tipoSeleccionado?.esConsumidorFinal == true) return true;
+    final ident = _identificacionController.text.trim();
+    if (ident.isEmpty) return false;
+    if (ident != _ultimaIdentificacionConsultada) return false;
+    return (_clienteConsultado?.encontrado == true) || _modoContingencia;
+  }
 
   /// Controller activo según campo seleccionado
   TextEditingController get _controllerActivo {
@@ -150,12 +164,10 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
       final results = await Future.wait([
         _apiService.getVentaActivaPorCara(widget.surtidor.cara),
         _apiService.getTiposIdentificacion(),
-        _lazoService.getIdentificadorEquipo(),
       ]);
 
       final ventaActiva = results[0] as VentaActivaCara;
       final tipos = results[1] as List<TipoIdentificacion>;
-      final equipoId = results[2] as int?;
 
       if (!ventaActiva.found || ventaActiva.movimientoId == null) {
         setState(() {
@@ -178,7 +190,6 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
         _ventaActiva = ventaActiva;
         _tiposIdentificacion = tipos;
         _tipoSeleccionado = tipoDefault;
-        _identificadorEquipo = equipoId;
         _cargando = false;
 
         if (tipoDefault.esConsumidorFinal) {
@@ -206,6 +217,8 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
     setState(() {
       _tipoSeleccionado = tipo;
       _clienteConsultado = null;
+      _ultimaIdentificacionConsultada = '';
+      _modoContingencia = false;
       _nombreAcumulador = '';
       _nombreFE = '';
       _fidelizar = false;
@@ -220,6 +233,59 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
     });
   }
 
+  Future<void> _ofrecerModoContingencia(String identificacion, String detalleError) async {
+    if (!mounted) return;
+    final activar = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Icon(Icons.cloud_off_rounded, color: Colors.orange.shade700, size: 28),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Sin respuesta del proveedor',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'No se pudo validar el documento $identificacion ($detalleError).\n\n'
+          '¿Deseas guardar en modo Contingencia (Outbox) para reconsultar automáticamente cuando vuelva la conexión?',
+          style: const TextStyle(fontSize: 14, height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('CANCELAR', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange.shade700,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('GUARDAR EN CONTINGENCIA', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (activar == true && mounted) {
+      setState(() {
+        _modoContingencia = true;
+        _ultimaIdentificacionConsultada = identificacion;
+        _nombreCliente = 'CONTINGENCIA • PENDIENTE RECONSULTA ($identificacion)';
+        _facturacionElectronica = true;
+      });
+      _mostrarSnackBar('Modo contingencia activado: ya puedes guardar la venta', Colors.orange);
+    }
+  }
+
   Future<void> _consultarCliente() async {
     final identificacion = _identificacionController.text.trim();
     if (identificacion.isEmpty) {
@@ -227,15 +293,20 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
       return;
     }
 
-    setState(() => _consultandoCliente = true);
+    setState(() {
+      _consultandoCliente = true;
+      _modoContingencia = false;
+    });
 
     try {
       final tipoDoc = _tipoSeleccionado?.codigo ?? 13;
       final cliente = await _apiService.consultarCliente(identificacion, tipoDocumento: tipoDoc);
 
+      if (!mounted) return;
       setState(() {
         _consultandoCliente = false;
         _clienteConsultado = cliente;
+        _ultimaIdentificacionConsultada = identificacion;
         _nombreCliente = cliente.nombre;
         if (cliente.encontrado && !cliente.esConsumidorFinal) {
           _fidelizar = true;
@@ -249,9 +320,13 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
           _nombreFE = '';
         }
       });
+
+      if (!cliente.encontrado) {
+        await _ofrecerModoContingencia(identificacion, 'cliente no encontrado o servicio no disponible');
+      }
     } catch (e) {
       setState(() => _consultandoCliente = false);
-      _mostrarSnackBar('Error consultando cliente: $e', Colors.red);
+      await _ofrecerModoContingencia(identificacion, 'sin conexión');
     }
   }
 
@@ -266,14 +341,16 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
       if (_clienteConsultado?.rawResponse != null) {
         // Usar la respuesta COMPLETA del servicio Terpel (incluye extraData)
         facturaElectronica = Map<String, dynamic>.from(_clienteConsultado!.rawResponse!);
-      } else if (_facturacionElectronica || _fidelizar) {
-        // Sin datos Terpel, construir objeto mínimo
+      } else if (_facturacionElectronica || _fidelizar || _modoContingencia) {
+        // Sin datos Terpel (o en contingencia/Outbox), construir objeto mínimo marcado para reconsulta
         facturaElectronica = {
           'numeroDocumento': _identificacionController.text.trim().isNotEmpty
               ? _identificacionController.text.trim()
               : '222222222222',
           'nombreComercial': _nombreCliente.isNotEmpty ? _nombreCliente : 'CONSUMIDOR FINAL',
           'nombreRazonSocial': _nombreCliente.isNotEmpty ? _nombreCliente : 'CONSUMIDOR FINAL',
+          if (_modoContingencia) 'pendiente_reconsulta_cliente': true,
+          if (_modoContingencia) 'contingencia': true,
         };
       }
 
@@ -310,8 +387,14 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
 
   void _mostrarSnackBar(String mensaje, Color color) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(mensaje), backgroundColor: color),
+    final type = color == Colors.green
+        ? NotificationType.success
+        : (color == Colors.orange ? NotificationType.warning : NotificationType.error);
+    TopNotification.show(
+      context,
+      message: mensaje,
+      type: type,
+      duration: const Duration(seconds: 4),
     );
   }
 
@@ -668,48 +751,75 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
     required ValueChanged<bool?> onChanged,
     bool habilitado = true,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: valor && habilitado ? color.withAlpha(15) : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: valor && habilitado ? color.withAlpha(100) : Colors.grey.shade300),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: habilitado ? (valor ? color : Colors.grey) : Colors.grey.shade400, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(titulo, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: habilitado ? Colors.black : Colors.grey.shade500)),
-                Text(subtitulo, style: TextStyle(fontSize: 11, color: Colors.grey.shade600), overflow: TextOverflow.ellipsis),
-              ],
+    final activo = valor && habilitado;
+    return Material(
+      color: activo ? color.withAlpha(20) : Colors.grey.shade50,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: habilitado ? () => onChanged(!valor) : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: activo ? color : Colors.grey.shade300,
+              width: activo ? 1.8 : 1.0,
             ),
           ),
-          Checkbox(
-            value: valor && habilitado,
-            onChanged: habilitado ? onChanged : null,
-            activeColor: color,
-            visualDensity: VisualDensity.compact,
+          child: Row(
+            children: [
+              Icon(icon, color: habilitado ? (valor ? color : Colors.grey.shade700) : Colors.grey.shade400, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titulo,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: habilitado ? Colors.black87 : Colors.grey.shade500,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitulo,
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: activo,
+                onChanged: habilitado ? (v) => onChanged(v) : null,
+                activeThumbColor: Colors.white,
+                activeTrackColor: color,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   // ============================================================
-  // TECLADO (abajo, ancho completo)
+  // TECLADO (adaptativo: táctil en POS escritorio, nativo en celular)
   // ============================================================
 
   Widget _buildTeclado() {
+    final isPhone = MediaQuery.of(context).size.shortestSide < 600;
+    if (isPhone) {
+      return const SizedBox.shrink();
+    }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: TecladoTactil(
         controller: _controllerActivo,
         soloNumeros: _campoActivoSoloNumeros,
-        height: _campoActivoSoloNumeros ? 200 : 220,
+        height: _campoActivoSoloNumeros ? 230 : 250,
         onAceptar: _consultarCliente,
       ),
     );
@@ -765,17 +875,24 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
             ),
           ),
           const SizedBox(width: 12),
-          // GUARDAR
+          // GUARDAR (inactivo hasta consultar Cédula/NIT o activar modo contingencia Outbox)
           SizedBox(
             height: 44,
             child: ElevatedButton.icon(
-              onPressed: _guardando ? null : _guardarDatos,
+              onPressed: _puedeGuardar ? _guardarDatos : null,
               icon: _guardando
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.save, size: 20),
-              label: Text(_guardando ? 'GUARDANDO...' : 'GUARDAR', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              label: Text(
+                _guardando
+                    ? 'GUARDANDO...'
+                    : (_modoContingencia ? 'GUARDAR (CONTINGENCIA)' : 'GUARDAR'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade700,
+                backgroundColor: _modoContingencia ? Colors.orange.shade700 : Colors.green.shade700,
+                disabledBackgroundColor: Colors.grey.shade300,
+                disabledForegroundColor: Colors.grey.shade600,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 28),
               ),

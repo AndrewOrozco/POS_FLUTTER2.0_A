@@ -14,7 +14,9 @@ class SeleccionarCaraUseCase {
   }
 }
 
-/// Caso de uso para confirmar la inserción de una venta por LazoExpress en BD.
+/// Caso de uso para confirmar la inserción de una venta en BD.
+/// Marca ventaInsertadaEnBd = true y guarda el idMovimiento real SIN marcar
+/// gestionaVenta = true, para que el botón "Asignar datos" quede habilitado.
 class ConfirmarVentaLazoUseCase {
   SurtidorEstado execute({
     required SurtidorEstado surtidor,
@@ -23,7 +25,6 @@ class ConfirmarVentaLazoUseCase {
   }) {
     return surtidor.copyWith(
       ventaInsertadaEnBd: true,
-      gestionaVenta: true,
       idMovimiento: movimientoId ?? (surtidor.idMovimiento > 0 ? surtidor.idMovimiento : null),
       deadlineFin: nuevoDeadline ?? surtidor.deadlineFin,
     );
