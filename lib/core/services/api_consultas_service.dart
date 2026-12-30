@@ -2146,6 +2146,92 @@ class ApiConsultasService {
   }
 
   // ============================================================
+  // DATÁFONO CREDIBANCO TEF (ONLINE Y CONTINGENCIA QR)
+  // ============================================================
+
+  Future<Map<String, dynamic>> getTerminalesDatafono() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$_baseUrl/datafono/terminales'))
+          .timeout(const Duration(seconds: 4));
+      return json.decode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      return {'exito': false, 'terminales': [], 'default_terminal': ''};
+    }
+  }
+
+  Future<Map<String, dynamic>> getEstadoConectividadDatafono() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$_baseUrl/datafono/estado-conectividad'))
+          .timeout(const Duration(seconds: 4));
+      return json.decode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      return {'internet': false, 'payment_service': false, 'modo_sugerido': 'CONTINGENCIA_QR'};
+    }
+  }
+
+  Future<Map<String, dynamic>> crearTefDatafono({
+    required int cara,
+    required int movimientoId,
+    required double monto,
+    List<double>? montosDetallePago,
+    String producto = '',
+    double galones = 0.0,
+    String businessType = 'COMBUSTIBLE',
+    bool forzarContingencia = false,
+    String? terminalId,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl/datafono/crear-tef'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'cara': cara,
+              'movimiento_id': movimientoId,
+              'monto': monto,
+              if (montosDetallePago != null) 'montos_detalle_pago': montosDetallePago,
+              'producto': producto,
+              'galones': galones,
+              'business_type': businessType,
+              'forzar_contingencia': forzarContingencia,
+              if (terminalId != null && terminalId.trim().isNotEmpty)
+                'terminal_id': terminalId.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      return json.decode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'exito': false, 'mensaje': 'Error de conexión con backend datáfono: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> confirmarContingenciaTef({
+    required String tefId,
+    required String accion,
+    int cara = 0,
+    int movimientoId = 0,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl/datafono/contingencia/$tefId'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              'accion': accion,
+              'cara': cara,
+              'movimiento_id': movimientoId,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      return json.decode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'exito': false, 'mensaje': 'Error confirmando contingencia: $e'};
+    }
+  }
+
+  // ============================================================
   // CONFIGURACIÓN - DISPOSITIVOS
   // ============================================================
 

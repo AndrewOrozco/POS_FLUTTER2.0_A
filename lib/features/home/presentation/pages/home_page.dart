@@ -21,6 +21,8 @@ import '../../../status_pump/presentation/pages/gestionar_venta_page.dart';
 import '../../../turnos/presentation/pages/turnos_page.dart';
 import '../../../consulta_ventas/consulta_ventas.dart';
 import '../../../placa/presentation/pages/placa_page.dart';
+import '../../../surtidores/presentation/pages/surtidores_page.dart';
+import '../../../datafono/presentation/widgets/datafono_tef_dialog.dart';
 import '../../../../core/widgets/responsive.dart';
 import '../widgets/mobile_drawer.dart';
 
@@ -44,11 +46,16 @@ class _HomePageState extends State<HomePage> {
   final Map<int, double> _carasGestionadasMonto = {};
   /// Caras que ya están en proceso de impresión (evitar duplicados)
   final Set<int> _carasImprimiendo = {};
+  /// Mangueras bloqueadas o con salto de lectura reportadas por el backend
+  List<Map<String, dynamic>> _manguerasBloqueadas = [];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Consultar bloqueos de surtidores al iniciar
+      _cargarBloqueosSurtidores();
+
       // Escuchar cuando un surtidor con APP TERPEL termina de despachar
       final provider = context.read<StatusPumpProvider>();
       _appTerpelSubscription = provider.appTerpelTerminadaStream.listen((evento) {
@@ -258,6 +265,7 @@ class _HomePageState extends State<HomePage> {
         : const Duration(seconds: 5);
 
     if (notif.type == 'turno_iniciado' || notif.type == 'turno_cerrado') {
+      _cargarBloqueosSurtidores();
       _mostrarTransicionTurno(
         esInicio: notif.type == 'turno_iniciado',
         titulo: notif.title,
@@ -266,6 +274,15 @@ class _HomePageState extends State<HomePage> {
         duration: duration,
       );
       return;
+    }
+
+    if (notif.type == 'pumps_lock_changed') {
+      _cargarBloqueosSurtidores();
+      return;
+    }
+
+    if (notif.type == 'pump_blocked') {
+      _cargarBloqueosSurtidores();
     }
 
     TopNotification.show(
@@ -409,7 +426,14 @@ class _HomePageState extends State<HomePage> {
   /// Replica el comportamiento de Java: ControlImpresion.java
   void _onVentaTerminada(VentaTerminada evento) async {
     debugPrint('[HomePage] Venta terminada en cara ${evento.cara}, monto: ${evento.monto}');
-    
+
+    // Si durante el despacho el promotor dejó asignado DATÁFONO, abrir ahora
+    // el módulo de cobro TEF con el monto final definitivo.
+    final pumpProvider = context.read<StatusPumpProvider>();
+    if (pumpProvider.consumirDatafonoPendiente(evento.cara)) {
+      _abrirDatafonoAlFinalizarVenta(evento);
+    }
+
     // Evitar impresión duplicada si la misma cara ya está en proceso
     if (_carasImprimiendo.contains(evento.cara)) {
       debugPrint('[HomePage] Cara ${evento.cara} ya está en proceso de impresión, ignorando');
@@ -421,6 +445,77 @@ class _HomePageState extends State<HomePage> {
       await _intentarImprimirVenta(evento.cara);
     } finally {
       _carasImprimiendo.remove(evento.cara);
+    }
+  }
+
+  Future<void> _abrirDatafonoAlFinalizarVenta(VentaTerminada evento) async {
+    final pumpProvider = context.read<StatusPumpProvider>();
+    pumpProvider.pausarExpiracion(evento.cara);
+    try {
+      // Esperar brevemente para que LazoExpress registre el movimiento en BD
+      await Future.delayed(const Duration(milliseconds: 1500));
+      if (!mounted) return;
+
+      final surtidor = pumpProvider.getSurtidor(evento.cara);
+      int movId = surtidor?.idMovimiento ?? 0;
+      if (movId <= 0) {
+        try {
+          final activa = await _apiService.getVentaActivaPorCara(evento.cara);
+          movId = activa.movimientoId ?? 0;
+        } catch (e) {
+          debugPrint('[HomePage] Error obteniendo movId para datáfono cara ${evento.cara}: $e');
+        }
+      }
+      if (!mounted) return;
+
+      final totalFinal = (surtidor != null && surtidor.monto > 0)
+          ? surtidor.monto
+          : evento.monto;
+      final volumenFinal = surtidor?.volumen ?? 0.0;
+      final productoFinal = surtidor?.producto ?? '';
+
+      final tefRes = await DatafonoTefDialog.show(
+        context,
+        cara: evento.cara,
+        movimientoId: movId,
+        totalVenta: totalFinal,
+        producto: productoFinal,
+        galones: volumenFinal,
+        businessType: 'COMBUSTIBLE',
+      );
+      if (!mounted) return;
+      if (tefRes != null && tefRes.aprobado) {
+        pumpProvider.marcarDatafonoAprobado(evento.cara);
+        TopNotification.show(
+          context,
+          message: tefRes.fueContingencia
+              ? 'Datáfono confirmado (Contingencia QR)'
+              : 'Pago Datáfono aprobado',
+          subtitle: tefRes.autorizacion.isNotEmpty
+              ? '${tefRes.franquicia.isNotEmpty ? '${tefRes.franquicia} • ' : ''}Auth ${tefRes.autorizacion}'
+              : tefRes.mensaje,
+          type: NotificationType.success,
+          duration: const Duration(seconds: 4),
+        );
+      } else {
+        // Datáfono rechazado o cancelado: ofrecer cambiar medio de pago de inmediato
+        // (si ya tenía datos de FE guardados) o permitir el flujo completo desde Asignar datos.
+        final tieneDatosFe = _carasGestionadasMonto.containsKey(evento.cara);
+        TopNotification.show(
+          context,
+          message: 'Datáfono no completado • Cara ${evento.cara}',
+          subtitle: tieneDatosFe
+              ? 'Seleccione otro medio de pago para emitir la factura'
+              : 'Use "Asignar datos" para completar la venta con otro medio',
+          type: NotificationType.warning,
+          duration: const Duration(seconds: 5),
+        );
+        if (tieneDatosFe && surtidor != null) {
+          showMediosPagoBottomSheet(context, surtidor);
+        }
+      }
+    } finally {
+      pumpProvider.reanudarExpiracion(evento.cara);
     }
   }
 
@@ -476,6 +571,15 @@ class _HomePageState extends State<HomePage> {
       );
       return;
     }
+    if (provider.esDatafonoAprobado(cara)) {
+      TopNotification.show(
+        context,
+        message: 'Pago Datáfono ya aprobado • Cara $cara',
+        subtitle: 'El medio de pago quedó bloqueado tras la aprobación del datáfono',
+        type: NotificationType.info,
+      );
+      return;
+    }
     final surtidor = provider.surtidoresActivos.firstWhere(
       (s) => s.cara == cara,
       orElse: () => SurtidorEstado(surtidorId: 0, cara: cara, manguera: 0, estado: EstadoSurtidor.unknown),
@@ -507,18 +611,21 @@ class _HomePageState extends State<HomePage> {
         setState(() => _carasGestionadasMonto[cara] = montoActual);
         provider.marcarVentaGestionada(cara);
         final esConsumoPropio = provider.esConsumoPropio(cara);
+        final esDatafonoAprobado = provider.esDatafonoAprobado(cara);
         TopNotification.show(
           context,
           message: 'Datos de factura guardados',
           subtitle: esConsumoPropio
               ? 'Cara $cara • Consumo Propio (\$ 0)'
-              : 'Cara $cara • Seleccione el medio de pago',
+              : (esDatafonoAprobado
+                  ? 'Cara $cara • Pago Datáfono ya aprobado'
+                  : 'Cara $cara • Seleccione el medio de pago'),
           type: NotificationType.success,
           duration: const Duration(seconds: 4),
         );
-        // Si la venta ya terminó (Fin despacho) y NO es Consumo Propio,
+        // Si la venta ya terminó (Fin despacho) y NO es Consumo Propio ni Datáfono aprobado,
         // abrir Medios de Pago automáticamente para completar el cobro.
-        if (!esConsumoPropio && surtidorActual != null && surtidorActual.esFinDespacho) {
+        if (!esConsumoPropio && !esDatafonoAprobado && surtidorActual != null && surtidorActual.esFinDespacho) {
           showMediosPagoBottomSheet(context, surtidorActual);
         }
       }
@@ -634,6 +741,153 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _cargarBloqueosSurtidores() async {
+    try {
+      final res = await _apiService.obtenerManguerasSurtidores();
+      if (!mounted) return;
+      if (res['exito'] == true && res['data'] is List) {
+        final todas = List<Map<String, dynamic>>.from(res['data']);
+        final bloqueadas = todas.where((m) {
+          return m['esta_bloqueada'] == true ||
+              m['bloqueo'] == true ||
+              m['salto_lectura'] == true;
+        }).toList();
+        setState(() {
+          _manguerasBloqueadas = bloqueadas;
+        });
+      }
+    } catch (e) {
+      debugPrint('[HomePage] Error consultando bloqueos de surtidores: $e');
+    }
+  }
+
+  Widget _buildBannerBloqueoSurtidores(BuildContext context) {
+    if (_manguerasBloqueadas.isEmpty) return const SizedBox.shrink();
+
+    final isMobile = Responsive.isMobile(context);
+    final caras = _manguerasBloqueadas
+        .map((m) => m['cara'])
+        .where((c) => c != null)
+        .toSet()
+        .toList()
+      ..sort((a, b) => (a as num).compareTo(b as num));
+
+    final motivos = _manguerasBloqueadas
+        .map((m) => (m['motivo_bloqueo']?.toString() ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .toList();
+
+    final carasTexto = caras.isEmpty
+        ? '${_manguerasBloqueadas.length} manguera(s)'
+        : caras.length == 1
+            ? 'Cara ${caras.first}'
+            : 'Caras ${caras.join(", ")}';
+
+    final motivoTexto = motivos.isEmpty
+        ? 'Surtidor bloqueado. Revise el módulo de Surtidores.'
+        : motivos.join(' · ');
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 10 : 16,
+        isMobile ? 8 : 12,
+        isMobile ? 10 : 16,
+        4,
+      ),
+      child: Material(
+        elevation: 4,
+        borderRadius: BorderRadius.circular(14),
+        color: Colors.transparent,
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 12 : 16,
+            vertical: isMobile ? 10 : 12,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF2F2),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFDC2626), width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDC2626).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.lock_outline_rounded,
+                  color: Color(0xFFB91C1C),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'SURTIDOR BLOQUEADO · $carasTexto',
+                      style: TextStyle(
+                        fontSize: isMobile ? 12 : 13,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF991B1B),
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      motivoTexto,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: isMobile ? 11.5 : 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF7F1D1D),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SurtidoresPage()),
+                  ).then((_) => _cargarBloqueosSurtidores());
+                },
+                icon: const Icon(Icons.lock_open_rounded, size: 16),
+                label: Text(
+                  isMobile ? 'Desbloquear' : 'Ver / Desbloquear',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFB91C1C),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 10 : 14,
+                    vertical: isMobile ? 8 : 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isMobile = Responsive.isMobile(context);
@@ -672,34 +926,40 @@ class _HomePageState extends State<HomePage> {
                                     child: CenterContentWidget(),
                                   ),
                                 ),
-                                // Surtidores activos flotan arriba (no empujan el logo)
+                                // Banner de bloqueo + Surtidores activos flotan arriba (no empujan el logo)
                                 if (!sinTurno)
                                   Positioned(
                                     top: 0,
                                     left: 0,
                                     right: 0,
-                                    child: Builder(
-                                      builder: (context) {
-                                        // Limpiar caras gestionadas cuando el monto baja (venta nueva)
-                                        final provider = context.watch<StatusPumpProvider>();
-                                        debugPrint('[STATUS_PUMP_AUDIT] HomePage Builder - Surtidores activos en Provider: ${provider.surtidoresActivos.length}');
-                                        final carasValidas = <int>{};
-                                        for (final entry in _carasGestionadasMonto.entries) {
-                                          final surtidor = provider.surtidoresActivos
-                                              .where((s) => s.cara == entry.key)
-                                              .firstOrNull;
-                                          if (surtidor != null && surtidor.monto >= entry.value && surtidor.estado.estaActivo) {
-                                            carasValidas.add(entry.key);
-                                          }
-                                        }
-                                        // Limpiar flags de ventas que ya terminaron
-                                        _carasGestionadasMonto.removeWhere((cara, _) => !carasValidas.contains(cara));
-                                        return SurtidorPanelJavaWidget(
-                                          onGestionarVenta: _onGestionarVenta,
-                                          onMediosPago: _onMediosPago,
-                                          carasGestionadas: carasValidas,
-                                        );
-                                      },
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _buildBannerBloqueoSurtidores(context),
+                                        Builder(
+                                          builder: (context) {
+                                            // Limpiar caras gestionadas cuando el monto baja (venta nueva)
+                                            final provider = context.watch<StatusPumpProvider>();
+                                            debugPrint('[STATUS_PUMP_AUDIT] HomePage Builder - Surtidores activos en Provider: ${provider.surtidoresActivos.length}');
+                                            final carasValidas = <int>{};
+                                            for (final entry in _carasGestionadasMonto.entries) {
+                                              final surtidor = provider.surtidoresActivos
+                                                  .where((s) => s.cara == entry.key)
+                                                  .firstOrNull;
+                                              if (surtidor != null && surtidor.monto >= entry.value && surtidor.estado.estaActivo) {
+                                                carasValidas.add(entry.key);
+                                              }
+                                            }
+                                            // Limpiar flags de ventas que ya terminaron
+                                            _carasGestionadasMonto.removeWhere((cara, _) => !carasValidas.contains(cara));
+                                            return SurtidorPanelJavaWidget(
+                                              onGestionarVenta: _onGestionarVenta,
+                                              onMediosPago: _onMediosPago,
+                                              carasGestionadas: carasValidas,
+                                            );
+                                          },
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 // Overlay de bloqueo cuando no hay turno activo

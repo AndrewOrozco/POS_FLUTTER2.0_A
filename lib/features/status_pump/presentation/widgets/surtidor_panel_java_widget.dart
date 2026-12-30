@@ -308,7 +308,8 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
     final esFin = surtidor.esFinDespacho;
     final gestionada = surtidor.gestionaVenta || widget.carasGestionadas.contains(surtidor.cara);
     final esConsumoPropio = provider.esConsumoPropio(surtidor.cara);
-    final habilitarMediosPago = surtidor.permiteMediosPago && !esConsumoPropio;
+    final esDatafonoAprobado = provider.esDatafonoAprobado(surtidor.cara);
+    final habilitarMediosPago = surtidor.permiteMediosPago && !esConsumoPropio && !esDatafonoAprobado;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
@@ -455,7 +456,8 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
     final esFin = surtidor.esFinDespacho;
     final gestionada = surtidor.gestionaVenta || widget.carasGestionadas.contains(surtidor.cara);
     final esConsumoPropio = provider.esConsumoPropio(surtidor.cara);
-    final habilitarMediosPago = surtidor.permiteMediosPago && !esConsumoPropio;
+    final esDatafonoAprobado = provider.esDatafonoAprobado(surtidor.cara);
+    final habilitarMediosPago = surtidor.permiteMediosPago && !esConsumoPropio && !esDatafonoAprobado;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 7, 12, 9),
@@ -625,23 +627,47 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
   ) {
     if (esFin) {
       if (gestionada) {
-        return SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: ElevatedButton.icon(
-            onPressed: null,
-            icon: const Icon(Icons.check_circle_outline, size: 17, color: Color(0xFF646E78)),
-            label: const Text(
-              'Datos guardados',
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Color(0xFF646E78)),
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (habilitarMediosPago)
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: () => widget.onMediosPago?.call(surtidor.cara),
+                  icon: const Icon(Icons.credit_card_outlined, size: 18, color: Colors.white),
+                  label: const Text(
+                    'Medios de pago',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: CombustibleColor.botonAccionBg,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    elevation: 2,
+                  ),
+                ),
+              ),
+            if (habilitarMediosPago) const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              height: habilitarMediosPago ? 34 : 50,
+              child: ElevatedButton.icon(
+                onPressed: null,
+                icon: const Icon(Icons.check_circle_outline, size: 15, color: Color(0xFF15803D)),
+                label: const Text(
+                  'Datos guardados',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFF0FDF4),
+                  disabledBackgroundColor: const Color(0xFFF0FDF4),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  elevation: 0,
+                ),
+              ),
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: CombustibleColor.botonDisabledBg,
-              disabledBackgroundColor: CombustibleColor.botonDisabledBg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 0,
-            ),
-          ),
+          ],
         );
       }
 
@@ -874,23 +900,55 @@ class _SurtidorPanelJavaWidgetState extends State<SurtidorPanelJavaWidget> {
     // ── MODO FIN DE DESPACHO ──
     if (esFin) {
       if (gestionada) {
-        return SizedBox(
-          width: double.infinity,
-          height: btnHeight,
-          child: ElevatedButton.icon(
-            onPressed: null,
-            icon: const Icon(Icons.check_circle_outline, size: 17, color: Color(0xFF646E78)),
-            label: const Text(
-              'Datos guardados',
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Color(0xFF646E78)),
+        return Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: btnHeight,
+                child: ElevatedButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.check_circle_outline, size: 15, color: Color(0xFF15803D)),
+                  label: const Text(
+                    'Datos guardados',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF0FDF4),
+                    disabledBackgroundColor: const Color(0xFFF0FDF4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    elevation: 0,
+                  ),
+                ),
+              ),
             ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: CombustibleColor.botonDisabledBg,
-              disabledBackgroundColor: CombustibleColor.botonDisabledBg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              elevation: 0,
-            ),
-          ),
+            if (habilitarMediosPago) ...[
+              const SizedBox(width: 6),
+              Expanded(
+                child: SizedBox(
+                  height: btnHeight,
+                  child: ElevatedButton.icon(
+                    onPressed: () => widget.onMediosPago?.call(surtidor.cara),
+                    icon: const Icon(Icons.credit_card_outlined, size: 16, color: Colors.white),
+                    label: const Text(
+                      'Medios de pago',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: CombustibleColor.botonAccionBg,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      elevation: 1,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         );
       }
 

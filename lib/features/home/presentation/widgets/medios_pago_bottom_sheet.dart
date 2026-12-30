@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/top_notification.dart';
 import '../../../../core/services/api_consultas_service.dart';
 import '../../../../core/services/payment_websocket_service.dart';
+import '../../../datafono/presentation/widgets/datafono_tef_dialog.dart';
 import '../../../status_pump/presentation/providers/status_pump_provider.dart';
 import '../../../status_pump/domain/entities/surtidor_estado.dart';
 
@@ -284,6 +285,89 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
   Future<void> _guardar() async {
     if (!_puedeGuardar) return;
     
+    // Módulo especial DATÁFONO CREDIBANCO (Online vía :8090/:8091 o Contingencia QR sin internet)
+    final esDatafono = _seleccionado!.id == 155 ||
+        _seleccionado!.nombre.toUpperCase().contains('DATAFONO');
+    if (esDatafono) {
+      final pumpProvider = context.read<StatusPumpProvider>();
+      final surtidorActual =
+          pumpProvider.getSurtidor(widget.surtidor.cara) ?? widget.surtidor;
+
+      // Si la venta sigue despachando, NO abrir aún el diálogo de datáfono:
+      // se guarda en ventas_curso y el diálogo se abrirá automáticamente al finalizar el despacho
+      // con el monto definitivo.
+      if (!surtidorActual.esFinDespacho) {
+        setState(() => _guardando = true);
+        final response = await _apiService.guardarMedioVentaCurso(
+          cara: surtidorActual.cara,
+          medioPagoId: _seleccionado!.id,
+          descripcion: _seleccionado!.nombre,
+        );
+        if (!mounted) return;
+        setState(() => _guardando = false);
+
+        if (response.success) {
+          pumpProvider.marcarDatafonoPendiente(surtidorActual.cara);
+          Navigator.pop(context, true);
+          TopNotification.show(
+            context,
+            message: 'DATÁFONO asignado • Cara ${surtidorActual.cara}',
+            subtitle: 'El cobro en datáfono se abrirá al finalizar el despacho',
+            type: NotificationType.info,
+            duration: const Duration(seconds: 4),
+          );
+        } else {
+          TopNotification.show(
+            context,
+            message: response.message.isNotEmpty
+                ? response.message
+                : 'No se pudo asignar Datáfono a la venta en curso',
+            type: NotificationType.error,
+            duration: const Duration(seconds: 4),
+          );
+        }
+        return;
+      }
+
+      // Venta finalizada (monto definitivo) -> abrir diálogo TEF de inmediato
+      pumpProvider.consumirDatafonoPendiente(surtidorActual.cara);
+      int movId = surtidorActual.idMovimiento;
+      if (movId <= 0) {
+        final activa = await _apiService.getVentaActivaPorCara(surtidorActual.cara);
+        movId = activa.movimientoId ?? 0;
+      }
+      if (!mounted) return;
+      final tefRes = await DatafonoTefDialog.show(
+        context,
+        cara: surtidorActual.cara,
+        movimientoId: movId,
+        totalVenta: surtidorActual.monto,
+        producto: surtidorActual.producto,
+        galones: surtidorActual.volumen,
+        businessType: 'COMBUSTIBLE',
+      );
+      if (!mounted) return;
+      if (tefRes == null || !tefRes.aprobado) {
+        return;
+      }
+      // TEF aprobado (online o contingencia QR): ya quedó persistido en backend
+      // Bloquear edición de medio de pago para esta cara
+      pumpProvider.marcarDatafonoAprobado(surtidorActual.cara);
+      Navigator.pop(context, true);
+      TopNotification.show(
+        context,
+        message: tefRes.fueContingencia
+            ? 'Datáfono confirmado (Contingencia QR)'
+            : 'Pago Datáfono aprobado',
+        subtitle: tefRes.autorizacion.isNotEmpty
+            ? '${tefRes.franquicia.isNotEmpty ? '${tefRes.franquicia} • ' : ''}Auth ${tefRes.autorizacion}'
+            : tefRes.mensaje,
+        type: NotificationType.success,
+        duration: const Duration(seconds: 4),
+      );
+      return;
+    }
+
     // Confirmación GOPASS
     if (_esGopass && _placaSeleccionada != null) {
       final confirmar = await _confirmarGopass();

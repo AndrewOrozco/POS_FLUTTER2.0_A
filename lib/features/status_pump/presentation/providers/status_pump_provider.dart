@@ -76,6 +76,12 @@ class StatusPumpProvider extends ChangeNotifier {
   // Caras autorizadas como CONSUMO PROPIO (medio de pago fijo $0, no editable)
   final Set<int> _carasConsumoPropio = {};
 
+  // Caras con DATÁFONO asignado durante el despacho (el diálogo TEF se abre al finalizar la venta)
+  final Set<int> _carasDatafonoPendiente = {};
+
+  // Caras con pago DATÁFONO ya APROBADO (medio de pago bloqueado, no editable)
+  final Set<int> _carasDatafonoAprobado = {};
+
   bool esConsumoPropio(int cara) => _carasConsumoPropio.contains(cara);
 
   void marcarCaraConsumoPropio(int cara) {
@@ -85,6 +91,31 @@ class StatusPumpProvider extends ChangeNotifier {
 
   void limpiarCaraConsumoPropio(int cara) {
     if (_carasConsumoPropio.remove(cara)) {
+      notifyListeners();
+    }
+  }
+
+  bool esDatafonoPendiente(int cara) => _carasDatafonoPendiente.contains(cara);
+
+  void marcarDatafonoPendiente(int cara) {
+    _carasDatafonoPendiente.add(cara);
+    asignarMedioPagoEspecial(cara, 'DATAFONO');
+  }
+
+  bool consumirDatafonoPendiente(int cara) {
+    return _carasDatafonoPendiente.remove(cara);
+  }
+
+  bool esDatafonoAprobado(int cara) => _carasDatafonoAprobado.contains(cara);
+
+  void marcarDatafonoAprobado(int cara) {
+    _carasDatafonoPendiente.remove(cara);
+    _carasDatafonoAprobado.add(cara);
+    notifyListeners();
+  }
+
+  void limpiarDatafonoAprobado(int cara) {
+    if (_carasDatafonoAprobado.remove(cara)) {
       notifyListeners();
     }
   }
@@ -452,6 +483,8 @@ class StatusPumpProvider extends ChangeNotifier {
         debugPrint('[StatusPumpProvider] Cara $cara expiró tiempo de Fin Despacho -> Archivada');
         _surtidores.remove(cara);
         _carasConsumoPropio.remove(cara);
+        _carasDatafonoPendiente.remove(cara);
+        _carasDatafonoAprobado.remove(cara);
         if (_caraSeleccionada == cara) {
           _caraSeleccionada = surtidoresActivos.firstOrNull?.cara;
         }

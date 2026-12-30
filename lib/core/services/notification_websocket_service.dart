@@ -99,6 +99,7 @@ class NotificationWebSocketService {
         cara: json['cara'] is int ? json['cara'] : null,
         movimientoId: json['movimiento_id'] is int ? json['movimiento_id'] : null,
         severity: json['severity']?.toString() ?? 'info',
+        rawData: json is Map<String, dynamic> ? json : const {},
       );
 
       debugPrint('[NotificationWS] Notificación: [${notification.type}] '
@@ -158,12 +159,13 @@ class NotificationWebSocketService {
 
 /// Notificación del backend Python
 class BackendNotification {
-  final String type;       // "fe_error", "fe_ok", "print_ok", "print_error"
+  final String type;       // "fe_error", "fe_ok", "print_ok", "print_error", "tef_result"
   final String title;      // Título para mostrar
   final String message;    // Mensaje detallado
   final int? cara;         // Cara afectada (opcional)
   final int? movimientoId; // Movimiento afectado (opcional)
   final String severity;   // "info", "warning", "error", "success"
+  final Map<String, dynamic> rawData;
 
   BackendNotification({
     required this.type,
@@ -172,6 +174,7 @@ class BackendNotification {
     this.cara,
     this.movimientoId,
     required this.severity,
+    this.rawData = const {},
   });
 
   bool get isError => severity == 'error' || severity == 'warning';
