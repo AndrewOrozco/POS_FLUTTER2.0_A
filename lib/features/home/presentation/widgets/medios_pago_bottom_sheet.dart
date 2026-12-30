@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/top_notification.dart';
@@ -141,6 +142,9 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
   // APP TERPEL
   bool _esAppTerpel = false;
 
+  // Voucher asociado a la venta (ej. UUID de Predeterminado)
+  String? _voucher;
+
   @override
   void initState() {
     super.initState();
@@ -148,7 +152,12 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
   }
 
   Future<void> _cargarMedios() async {
-    final rawMedios = await _apiService.getMediosPago(traerEfectivo: true);
+    final results = await Future.wait([
+      _apiService.getMediosPago(traerEfectivo: true),
+      _apiService.getVentaActivaPorCara(widget.surtidor.cara),
+    ]);
+    final rawMedios = results[0] as List<MedioPagoConsulta>;
+    final ventaActiva = results[1] as VentaActivaCara;
     // Deduplicar por nombre normalizado (evita mostrar APP TERPEL dos veces)
     final vistos = <String>{};
     final medios = <MedioPagoConsulta>[];
@@ -161,6 +170,9 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
     if (!mounted) return;
     setState(() {
       _medios = medios;
+      _voucher = (ventaActiva.voucher != null && ventaActiva.voucher!.trim().isNotEmpty)
+          ? ventaActiva.voucher!.trim()
+          : null;
       _seleccionado = medios.firstWhere(
         (m) => m.nombre.toUpperCase().contains('EFECTIVO'),
         orElse: () => medios.isNotEmpty ? medios.first : MedioPagoConsulta(id: 1, codigo: '01', nombre: 'EFECTIVO', codigoDian: 10, requiereVoucher: false),
@@ -610,6 +622,46 @@ class _MediosPagoBottomSheetState extends State<MediosPagoBottomSheet> {
               ],
             ),
           ),
+          if (_voucher != null) ...[
+            InkWell(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: _voucher!));
+                TopNotification.show(
+                  context,
+                  message: 'Voucher copiado',
+                  subtitle: _voucher!,
+                  type: NotificationType.info,
+                  duration: const Duration(seconds: 4),
+                );
+              },
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1D4ED8).withAlpha(18),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF1D4ED8).withAlpha(70)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.confirmation_number_outlined, size: 15, color: Color(0xFF1D4ED8)),
+                    const SizedBox(width: 5),
+                    Text(
+                      _voucher!.length > 10 ? '${_voucher!.substring(0, 8)}…' : _voucher!,
+                      style: const TextStyle(
+                        color: Color(0xFF1D4ED8),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(color: AppTheme.terpeRed, borderRadius: BorderRadius.circular(10)),

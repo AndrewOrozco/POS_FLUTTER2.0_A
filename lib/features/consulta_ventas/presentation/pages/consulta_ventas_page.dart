@@ -267,7 +267,7 @@ class _ConsultaVentasPageState extends State<ConsultaVentasPage> with SingleTick
   Widget _buildMainContent() {
     switch (_selectedIndex) {
       case 0:
-        return const _ConsultaVentasVista();
+        return _ConsultaVentasVista(onSelectTab: _onMenuItemSelected);
       case 1:
         return const PredeterminarView();
       case 2:
@@ -381,23 +381,27 @@ class _ModuloSidebarItem extends StatelessWidget {
 // Vista Interna: Consulta Ventas (Historial / Sin Resolver)
 // -------------------------------------------------------------
 class _ConsultaVentasVista extends StatelessWidget {
-  const _ConsultaVentasVista({Key? key}) : super(key: key);
+  final ValueChanged<int>? onSelectTab;
+
+  const _ConsultaVentasVista({super.key, this.onSelectTab});
 
   @override
   Widget build(BuildContext context) {
     final isMobile = Responsive.isMobile(context);
     return Container(
-      color: Colors.white,
+      color: isMobile ? const Color(0xFFF8F9FA) : Colors.white,
       child: SafeArea(
+        top: false,
         child: Column(
           children: [
             // Header Minimalista Superior
-            Padding(
-              padding: EdgeInsets.all(isMobile ? 14 : 24),
+            Container(
+              color: Colors.white,
+              padding: EdgeInsets.all(isMobile ? 16 : 24),
               child: Row(
                 children: [
                   Container(
-                    padding: EdgeInsets.all(isMobile ? 8 : 12),
+                    padding: EdgeInsets.all(isMobile ? 10 : 12),
                     decoration: BoxDecoration(
                       color: Colors.red.shade50,
                       borderRadius: BorderRadius.circular(12),
@@ -418,13 +422,13 @@ class _ConsultaVentasVista extends StatelessWidget {
                           style: TextStyle(
                             fontSize: isMobile ? 18 : 26,
                             fontWeight: FontWeight.bold,
-                            color: const Color(0xFF333333),
+                            color: const Color(0xFF1F2937),
                           ),
                         ),
                         Text(
                           'Consulte el historial o las ventas pendientes',
                           style: TextStyle(
-                            fontSize: isMobile ? 12 : 16,
+                            fontSize: isMobile ? 12.5 : 16,
                             color: Colors.grey.shade600,
                           ),
                         ),
@@ -441,22 +445,74 @@ class _ConsultaVentasVista extends StatelessWidget {
                 padding: EdgeInsets.all(isMobile ? 16 : 40),
                 child: isMobile
                     ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          OpcionConsultaCard(
+                          _buildMobileActionCard(
                             titulo: 'Historial de Ventas',
-                            subtitulo: 'Consulta todas las ventas realizadas',
+                            subtitulo: 'Consulta todas las ventas realizadas en la jornada',
                             icono: Icons.history_rounded,
-                            color: Colors.blue.shade600,
+                            color: const Color(0xFF1D4ED8),
                             onTap: () => _navegarHistorial(context),
                           ),
-                          const SizedBox(height: 16),
-                          OpcionConsultaCard(
+                          const SizedBox(height: 12),
+                          _buildMobileActionCard(
                             titulo: 'Ventas sin Resolver',
-                            subtitulo: 'Ventas pendientes de procesar',
+                            subtitulo: 'Ventas pendientes de asignar datos o enviar FE',
                             icono: Icons.pending_actions_rounded,
-                            color: Colors.orange.shade600,
+                            color: const Color(0xFFD97706),
                             onTap: () => _navegarSinResolver(context),
                           ),
+                          if (onSelectTab != null) ...[
+                            const SizedBox(height: 24),
+                            Text(
+                              'OPERACIONES RÁPIDAS',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            GridView.count(
+                              crossAxisCount: 2,
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 1.55,
+                              children: [
+                                _buildMobileQuickTile(
+                                  titulo: 'Predeterminar',
+                                  subtitulo: 'Monto o galones',
+                                  icono: Icons.settings_backup_restore,
+                                  color: const Color(0xFFBA0C2F),
+                                  onTap: () => onSelectTab!(1),
+                                ),
+                                _buildMobileQuickTile(
+                                  titulo: 'Consumo Propio',
+                                  subtitulo: 'Despacho interno',
+                                  icono: Icons.local_gas_station,
+                                  color: const Color(0xFF0F766E),
+                                  onTap: () => onSelectTab!(2),
+                                ),
+                                _buildMobileQuickTile(
+                                  titulo: 'Fac. Electrónica',
+                                  subtitulo: 'Estado DIAN',
+                                  icono: Icons.receipt_long,
+                                  color: const Color(0xFF1D4ED8),
+                                  onTap: () => onSelectTab!(3),
+                                ),
+                                _buildMobileQuickTile(
+                                  titulo: 'App Terpel',
+                                  subtitulo: 'Pagos digitales',
+                                  icono: Icons.phone_android,
+                                  color: const Color(0xFF7C3AED),
+                                  onTap: () => onSelectTab!(4),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       )
                     : Row(
@@ -485,6 +541,123 @@ class _ConsultaVentasVista extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileActionCard({
+    required String titulo,
+    required String subtitulo,
+    required IconData icono,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade200),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icono, color: color, size: 28),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titulo,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1F2937),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitulo,
+                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 26),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileQuickTile({
+    required String titulo,
+    required String subtitulo,
+    required IconData icono,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.grey.shade200),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icono, color: color, size: 20),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                titulo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF1F2937)),
+              ),
+              Text(
+                subtitulo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
         ),
       ),
     );

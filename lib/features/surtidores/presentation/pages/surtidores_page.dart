@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/widgets/responsive.dart';
 
 import '../widgets/surtidores_bloqueo_view.dart';
 import '../widgets/surtidores_salto_lectura_view.dart';
-import '../widgets/surtidores_placeholder_view.dart';
 import '../widgets/surtidores_calibracion_view.dart';
 import '../widgets/surtidores_cambio_precio_view.dart';
 import '../widgets/surtidores_historial_remisiones_view.dart';
@@ -48,8 +48,88 @@ class _SurtidoresPageState extends State<SurtidoresPage> with SingleTickerProvid
     }
   }
 
+  Widget _buildMobileCategoryChips() {
+    const items = [
+      (numero: '1', titulo: 'CALIBRACIONES', icono: Icons.settings_suggest),
+      (numero: '2', titulo: 'CAMBIO PRECIO', icono: Icons.attach_money),
+      (numero: '3', titulo: 'BLOQUEO', icono: Icons.block),
+      (numero: '4', titulo: 'SALTOS LECTURAS', icono: Icons.skip_next),
+      (numero: '5', titulo: 'ENTRADA COMB.', icono: Icons.input),
+      (numero: '6', titulo: 'REMISIONES', icono: Icons.history),
+    ];
+    return Container(
+      height: 52,
+      color: Colors.white,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final item = items[index];
+          final isSelected = _selectedIndex == index;
+          return ChoiceChip(
+            selected: isSelected,
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(item.icono, size: 16, color: isSelected ? Colors.white : Colors.grey.shade700),
+                const SizedBox(width: 6),
+                Text(
+                  '${item.numero}. ${item.titulo}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? Colors.white : Colors.grey.shade800,
+                  ),
+                ),
+              ],
+            ),
+            selectedColor: const Color(0xFFBA0C2F),
+            backgroundColor: Colors.grey.shade100,
+            showCheckmark: false,
+            onSelected: (_) => _onMenuItemSelected(index),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isMobile = Responsive.isMobile(context);
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFFBA0C2F),
+          foregroundColor: Colors.white,
+          title: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.local_gas_station, size: 20),
+              SizedBox(width: 8),
+              Text('SURTIDORES', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            ],
+          ),
+          centerTitle: true,
+          elevation: 0,
+        ),
+        body: Column(
+          children: [
+            _buildMobileCategoryChips(),
+            const Divider(height: 1),
+            Expanded(
+              child: FadeTransition(
+                opacity: _fadeAnimation,
+                child: _buildMainContent(),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       body: Row(

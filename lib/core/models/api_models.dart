@@ -504,6 +504,7 @@ class VentaActivaCara {
   final double? volumen;
   final String? estado;
   final bool statusPump;
+  final String? voucher;
   
   VentaActivaCara({
     required this.found,
@@ -514,6 +515,7 @@ class VentaActivaCara {
     this.volumen,
     this.estado,
     this.statusPump = false,
+    this.voucher,
   });
   
   factory VentaActivaCara.fromJson(Map<String, dynamic> json) {
@@ -526,6 +528,7 @@ class VentaActivaCara {
       volumen: json['volumen'] != null ? parseDouble(json['volumen']) : null,
       estado: json['estado']?.toString(),
       statusPump: json['status_pump'] == true,
+      voucher: json['voucher']?.toString(),
     );
   }
 }

@@ -131,8 +131,11 @@ class _TopNotificationWidgetState extends State<_TopNotificationWidget>
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.of(context).padding.top;
+    final screenW = MediaQuery.of(context).size.width;
+    final notifWidth = (screenW - 24).clamp(240.0, 360.0);
     return Positioned(
-      top: 12,
+      top: topInset + 10,
       right: 12,
       child: SlideTransition(
         position: _slideAnimation,
@@ -146,7 +149,7 @@ class _TopNotificationWidgetState extends State<_TopNotificationWidget>
                 widget.onDismiss();
               },
               child: Container(
-                width: 360,
+                width: notifWidth,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: _bgColor,

@@ -397,7 +397,7 @@ class _PredeterminarViewState extends State<PredeterminarView> {
             children: [
               Expanded(
                 child: _modeButton(
-                  label: 'POR VALOR (\$)',
+                  label: 'VALOR (\$)',
                   icon: Icons.attach_money,
                   selected: _esPorValor,
                   onTap: () => setState(() {
@@ -409,7 +409,7 @@ class _PredeterminarViewState extends State<PredeterminarView> {
               const SizedBox(width: 12),
               Expanded(
                 child: _modeButton(
-                  label: 'POR VOLUMEN (GL)',
+                  label: 'VOLUMEN (GL)',
                   icon: Icons.water_drop_outlined,
                   selected: !_esPorValor,
                   onTap: () => setState(() {

@@ -434,25 +434,29 @@ class _FidelizacionPageState extends State<FidelizacionPage>
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = MediaQuery.of(context).size.width < 800;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F3EE),
       body: Column(
         children: [
-          _buildHeader(),
+          _buildHeader(isCompact: isCompact),
           Expanded(
-            child: Row(
-              children: [
-                // Panel izquierdo: menú de tarjetas
-                SizedBox(
-                  width: 420,
-                  child: _buildMenuCards(),
-                ),
-                // Panel derecho: contenido activo
-                Expanded(
-                  child: _buildActivePanel(),
-                ),
-              ],
-            ),
+            child: isCompact
+                ? (_panelActivo == null ? _buildMenuCards() : _buildActivePanel())
+                : Row(
+                    children: [
+                      // Panel izquierdo: menú de tarjetas
+                      SizedBox(
+                        width: 420,
+                        child: _buildMenuCards(),
+                      ),
+                      // Panel derecho: contenido activo
+                      Expanded(
+                        child: _buildActivePanel(),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -460,9 +464,10 @@ class _FidelizacionPageState extends State<FidelizacionPage>
   }
 
   // ── Hero Header ──
-  Widget _buildHeader() {
+  Widget _buildHeader({bool isCompact = false}) {
+    final showBadge = MediaQuery.of(context).size.width >= 600;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      padding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 24, vertical: isCompact ? 10 : 14),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           colors: [Color(0xFFCC0000), Color(0xFFB20000), Color(0xFF8B0000)],
@@ -478,81 +483,94 @@ class _FidelizacionPageState extends State<FidelizacionPage>
         bottom: false,
         child: Row(
           children: [
-            // Botón volver
+            // Botón volver (en móvil, si hay un panel abierto vuelve al menú de opciones)
             IconButton(
               icon: const Icon(Icons.arrow_back_rounded,
-                  color: Colors.white, size: 26),
-              onPressed: () => Navigator.pop(context),
+                  color: Colors.white, size: 24),
+              onPressed: () {
+                if (isCompact && _panelActivo != null) {
+                  setState(() => _panelActivo = null);
+                } else {
+                  Navigator.pop(context);
+                }
+              },
               tooltip: 'Volver',
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             // Logo / ícono
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: EdgeInsets.all(isCompact ? 8 : 10),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: Colors.white24),
               ),
-              child: const Icon(Icons.loyalty_rounded,
-                  color: Colors.white, size: 28),
+              child: Icon(Icons.loyalty_rounded,
+                  color: Colors.white, size: isCompact ? 22 : 28),
             ),
-            const SizedBox(width: 16),
+            SizedBox(width: isCompact ? 12 : 16),
             // Título
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'FIDELIZACIÓN',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-                Text(
-                  'Vive Terpel — Programa de Lealtad',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.75),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            // Badge decorativo
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFB300),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Color(0x40000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 2)),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.star_rounded, color: Colors.white, size: 18),
-                  SizedBox(width: 6),
                   Text(
-                    'VIVE TERPEL',
+                    'FIDELIZACIÓN',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      letterSpacing: 0.5,
+                      fontSize: isCompact ? 19 : 24,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  Text(
+                    'Vive Terpel — Programa de Lealtad',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: isCompact ? 12 : 13,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                 ],
               ),
             ),
+            if (showBadge) ...[
+              const SizedBox(width: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFB300),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [
+                    BoxShadow(
+                        color: Color(0x40000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 2)),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.star_rounded, color: Colors.white, size: 18),
+                    SizedBox(width: 6),
+                    Text(
+                      'VIVE TERPEL',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),

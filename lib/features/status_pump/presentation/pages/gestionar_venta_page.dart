@@ -425,33 +425,48 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
   // ============================================================
 
   Widget _buildHeader() {
+    final isPhone = MediaQuery.of(context).size.shortestSide < 600;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       color: _productoColor,
-      child: Row(
-        children: [
-          InkWell(
-            onTap: () => Navigator.pop(context),
-            child: const Icon(Icons.arrow_back, color: Colors.white, size: 26),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: isPhone ? 14 : 20, vertical: 12),
+          child: Row(
+            children: [
+              InkWell(
+                onTap: () => Navigator.pop(context),
+                child: const Icon(Icons.arrow_back, color: Colors.white, size: 26),
+              ),
+              SizedBox(width: isPhone ? 10 : 16),
+              Text(
+                'DATOS FACTURA',
+                style: TextStyle(color: Colors.white, fontSize: isPhone ? 17 : 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withAlpha(30),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      isPhone
+                          ? 'C${widget.surtidor.cara} · \$ ${_formatNumber(widget.surtidor.monto)}'
+                          : 'Cara ${widget.surtidor.cara} · ${widget.surtidor.producto.isNotEmpty ? widget.surtidor.producto : "COMBUSTIBLE"} · \$ ${_formatNumber(widget.surtidor.monto)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 16),
-          const Text(
-            'DATOS FACTURA',
-            style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withAlpha(30),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              'Cara ${widget.surtidor.cara} · ${widget.surtidor.producto.isNotEmpty ? widget.surtidor.producto : "COMBUSTIBLE"} · \$ ${_formatNumber(widget.surtidor.monto)}',
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -607,80 +622,92 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
             ),
           const SizedBox(height: 16),
 
-          // Opciones: Fidelización + FE
-          Row(
-            children: [
-              Expanded(
-                child: _buildOpcionCheck(
-                  titulo: 'FIDELIZACIÓN',
-                  subtitulo: _nombreAcumulador.isNotEmpty ? _nombreAcumulador : 'Club Terpel',
-                  icon: Icons.card_giftcard,
-                  valor: _fidelizar,
-                  color: Colors.orange,
-                  onChanged: (val) => setState(() => _fidelizar = val ?? false),
-                  habilitado: _clienteConsultado != null &&
-                      _clienteConsultado!.encontrado &&
-                      !_clienteConsultado!.esConsumidorFinal,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: _buildOpcionCheck(
-                  titulo: 'FACTURACIÓN ELECTRÓNICA',
-                  subtitulo: _nombreFE.isNotEmpty ? _nombreFE : (_nombreCliente.isNotEmpty ? _nombreCliente : 'Sin asignar'),
-                  icon: Icons.receipt_long,
-                  valor: _facturacionElectronica,
-                  color: Colors.blue,
-                  onChanged: (val) {
-                    if (val == true) {
-                      // Mostrar diálogo de confirmación al activar FE
-                      showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 48),
-                          title: const Text('¿Activar Facturación Electrónica?', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                          content: const Text(
-                            'Al guardar con Facturación Electrónica, los datos del cliente y la venta no podrán ser modificados.\n\n¿Está seguro que desea continuar?',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 15),
-                          ),
-                          actionsAlignment: MainAxisAlignment.center,
-                          actions: [
-                            OutlinedButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.grey.shade700,
-                                side: BorderSide(color: Colors.grey.shade400),
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                              ),
-                              child: const Text('Cancelar'),
-                            ),
-                            const SizedBox(width: 12),
-                            ElevatedButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.blue,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                              ),
-                              child: const Text('Sí, activar FE'),
-                            ),
-                          ],
+          // Opciones: Fidelización + FE (apiladas en celular para no partir palabras)
+          Builder(
+            builder: (context) {
+              final isPhone = MediaQuery.of(context).size.shortestSide < 600;
+              final fidCard = _buildOpcionCheck(
+                titulo: 'FIDELIZACIÓN',
+                subtitulo: _nombreAcumulador.isNotEmpty ? _nombreAcumulador : 'Club Terpel',
+                icon: Icons.card_giftcard,
+                valor: _fidelizar,
+                color: Colors.orange,
+                onChanged: (val) => setState(() => _fidelizar = val ?? false),
+                habilitado: _clienteConsultado != null &&
+                    _clienteConsultado!.encontrado &&
+                    !_clienteConsultado!.esConsumidorFinal,
+              );
+              final feCard = _buildOpcionCheck(
+                titulo: 'FACTURACIÓN ELECTRÓNICA',
+                subtitulo: _nombreFE.isNotEmpty ? _nombreFE : (_nombreCliente.isNotEmpty ? _nombreCliente : 'Sin asignar'),
+                icon: Icons.receipt_long,
+                valor: _facturacionElectronica,
+                color: Colors.blue,
+                onChanged: (val) {
+                  if (val == true) {
+                    showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 48),
+                        title: const Text('¿Activar Facturación Electrónica?', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                        content: const Text(
+                          'Al guardar con Facturación Electrónica, los datos del cliente y la venta no podrán ser modificados.\n\n¿Está seguro que desea continuar?',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 15),
                         ),
-                      ).then((confirmed) {
-                        if (confirmed == true) {
-                          setState(() => _facturacionElectronica = true);
-                        }
-                      });
-                    } else {
-                      setState(() => _facturacionElectronica = false);
-                    }
-                  },
-                  habilitado: true, // FE siempre disponible, incluso para consumidor final
-                ),
-              ),
-            ],
+                        actionsAlignment: MainAxisAlignment.center,
+                        actions: [
+                          OutlinedButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.grey.shade700,
+                              side: BorderSide(color: Colors.grey.shade400),
+                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            ),
+                            child: const Text('Cancelar'),
+                          ),
+                          const SizedBox(width: 12),
+                          ElevatedButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.blue,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            ),
+                            child: const Text('Sí, activar FE'),
+                          ),
+                        ],
+                      ),
+                    ).then((confirmed) {
+                      if (confirmed == true) {
+                        setState(() => _facturacionElectronica = true);
+                      }
+                    });
+                  } else {
+                    setState(() => _facturacionElectronica = false);
+                  }
+                },
+                habilitado: true,
+              );
+
+              if (isPhone) {
+                return Column(
+                  children: [
+                    fidCard,
+                    const SizedBox(height: 12),
+                    feCard,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: fidCard),
+                  const SizedBox(width: 16),
+                  Expanded(child: feCard),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -698,42 +725,56 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
     String hint = '',
     bool enabled = true,
   }) {
+    final isPhone = MediaQuery.of(context).size.shortestSide < 600;
     final isActivo = _campoActivo == campo && enabled;
+    final textField = TextField(
+      controller: controller,
+      enabled: enabled,
+      readOnly: !isPhone,
+      keyboardType: campo == _CampoInfo.placa ? TextInputType.text : TextInputType.number,
+      textCapitalization: campo == _CampoInfo.placa ? TextCapitalization.characters : TextCapitalization.none,
+      onTap: enabled ? () => setState(() => _campoActivo = campo) : null,
+      onChanged: isPhone ? (_) => setState(() {}) : null,
+      style: const TextStyle(fontSize: 16),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: Colors.grey.shade400),
+        filled: true,
+        fillColor: enabled ? Colors.white : Colors.grey.shade200,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: isActivo ? _productoColor : Colors.grey.shade400, width: isActivo ? 2 : 1),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: isActivo ? _productoColor : Colors.grey.shade400, width: isActivo ? 2 : 1),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: _productoColor, width: 2),
+        ),
+        suffixIcon: (!isPhone && isActivo) ? Icon(Icons.keyboard, size: 18, color: _productoColor) : null,
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _productoColor)),
-        const SizedBox(height: 8),
-        GestureDetector(
-          onTap: enabled ? () => setState(() => _campoActivo = campo) : null,
-          child: AbsorbPointer(
-            child: TextField(
-              controller: controller,
-              readOnly: true,
-              style: const TextStyle(fontSize: 16),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: TextStyle(color: Colors.grey.shade400),
-                filled: true,
-                fillColor: enabled ? Colors.white : Colors.grey.shade200,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: isActivo ? _productoColor : Colors.grey.shade400, width: isActivo ? 2 : 1),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: isActivo ? _productoColor : Colors.grey.shade400, width: isActivo ? 2 : 1),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: _productoColor, width: 2),
-                ),
-                suffixIcon: isActivo ? Icon(Icons.keyboard, size: 18, color: _productoColor) : null,
-              ),
-            ),
-          ),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: _productoColor),
         ),
+        const SizedBox(height: 8),
+        if (isPhone)
+          textField
+        else
+          GestureDetector(
+            onTap: enabled ? () => setState(() => _campoActivo = campo) : null,
+            child: AbsorbPointer(child: textField),
+          ),
       ],
     );
   }
@@ -830,6 +871,103 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
   // ============================================================
 
   Widget _buildFooter() {
+    final isPhone = MediaQuery.of(context).size.shortestSide < 600;
+    if (isPhone) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Colors.grey.shade300)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_ventaActiva != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.receipt_long, size: 13, color: Colors.grey.shade500),
+                        const SizedBox(width: 4),
+                        Text('Mov. #${_ventaActiva!.movimientoId}', style: TextStyle(color: Colors.grey.shade600, fontSize: 11.5)),
+                      ],
+                    ),
+                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: OutlinedButton(
+                          onPressed: _guardando ? null : () => Navigator.pop(context, false),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _productoColor,
+                            side: BorderSide(color: _productoColor),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('CANCELAR', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: ElevatedButton.icon(
+                          onPressed: _consultandoCliente ? null : _consultarCliente,
+                          icon: _consultandoCliente
+                              ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Icon(Icons.search, size: 17),
+                          label: const Text('BUSCAR', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _productoColor,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: ElevatedButton.icon(
+                          onPressed: _puedeGuardar ? _guardarDatos : null,
+                          icon: _guardando
+                              ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Icon(Icons.save, size: 17),
+                          label: Text(
+                            _guardando ? '...' : 'GUARDAR',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _modoContingencia ? Colors.orange.shade700 : Colors.green.shade700,
+                            disabledBackgroundColor: Colors.grey.shade300,
+                            disabledForegroundColor: Colors.grey.shade600,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       decoration: BoxDecoration(

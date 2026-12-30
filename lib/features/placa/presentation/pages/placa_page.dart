@@ -297,35 +297,105 @@ class _PlacaPageState extends State<PlacaPage> {
 
   // ──── SELECTOR DE MODO ────
   Widget _buildSelectorModo() {
+    final isMobile = MediaQuery.of(context).size.width < 650;
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       body: Column(children: [
         _buildHeaderSimple('PRE-AUTORIZACIÓN DE VENTA', showBack: true),
-        Expanded(child: Center(child: Padding(
-          padding: const EdgeInsets.all(40),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            _buildModoCard(
-              icon: Icons.local_gas_station,
-              titulo: 'GLP',
-              subtitulo: 'Gas Licuado de Petróleo',
-              color: const Color(0xFF7B1FA2),
-              onTap: () => _elegirModo(_Modo.glp),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(isMobile ? 20 : 40),
+              child: isMobile
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _buildModoCard(
+                          icon: Icons.local_gas_station,
+                          titulo: 'GLP',
+                          subtitulo: 'Gas Licuado de Petróleo',
+                          color: const Color(0xFF7B1FA2),
+                          onTap: () => _elegirModo(_Modo.glp),
+                          isMobile: true,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildModoCard(
+                          icon: Icons.nfc,
+                          titulo: 'CLIENTES PROPIOS',
+                          subtitulo: 'Lectura chip iButton',
+                          color: const Color(0xFF1565C0),
+                          onTap: () => _elegirModo(_Modo.clientesPropios),
+                          isMobile: true,
+                        ),
+                      ],
+                    )
+                  : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      _buildModoCard(
+                        icon: Icons.local_gas_station,
+                        titulo: 'GLP',
+                        subtitulo: 'Gas Licuado de Petróleo',
+                        color: const Color(0xFF7B1FA2),
+                        onTap: () => _elegirModo(_Modo.glp),
+                      ),
+                      const SizedBox(width: 32),
+                      _buildModoCard(
+                        icon: Icons.nfc,
+                        titulo: 'CLIENTES PROPIOS',
+                        subtitulo: 'Lectura chip iButton',
+                        color: const Color(0xFF1565C0),
+                        onTap: () => _elegirModo(_Modo.clientesPropios),
+                      ),
+                    ]),
             ),
-            const SizedBox(width: 32),
-            _buildModoCard(
-              icon: Icons.nfc,
-              titulo: 'CLIENTES PROPIOS',
-              subtitulo: 'Lectura chip iButton',
-              color: const Color(0xFF1565C0),
-              onTap: () => _elegirModo(_Modo.clientesPropios),
-            ),
-          ]),
-        ))),
+          ),
+        ),
       ]),
     );
   }
 
-  Widget _buildModoCard({required IconData icon, required String titulo, required String subtitulo, required Color color, required VoidCallback onTap}) {
+  Widget _buildModoCard({required IconData icon, required String titulo, required String subtitulo, required Color color, required VoidCallback onTap, bool isMobile = false}) {
+    if (isMobile) {
+      return Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [BoxShadow(color: color.withValues(alpha: 0.12), blurRadius: 14, offset: const Offset(0, 4))],
+              border: Border.all(color: color.withValues(alpha: 0.35), width: 1.4),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.12)),
+                  child: Icon(icon, size: 30, color: color),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(titulo, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: color, letterSpacing: 0.6)),
+                      const SizedBox(height: 4),
+                      Text(subtitulo, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: color.withValues(alpha: 0.7), size: 28),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -356,6 +426,7 @@ class _PlacaPageState extends State<PlacaPage> {
         ? ['Seleccione Manguera', 'Ingrese Placa', 'Ingrese Kilometraje']
         : ['Seleccione Manguera', 'Lectura iButton', 'Ingrese Kilometraje'];
 
+    final isMobile = MediaQuery.of(context).size.width < 700;
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       body: Column(children: [
@@ -363,10 +434,12 @@ class _PlacaPageState extends State<PlacaPage> {
         _buildStepper(pasos),
         Expanded(child: _cargando
           ? const Center(child: CircularProgressIndicator(color: Color(0xFFBA0C2F)))
-          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 7, child: _buildContenidoPaso()),
-              Expanded(flex: 3, child: _buildPanelDerecho()),
-            ]),
+          : isMobile
+              ? _buildContenidoPaso()
+              : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 7, child: _buildContenidoPaso()),
+                  Expanded(flex: 3, child: _buildPanelDerecho()),
+                ]),
         ),
         if (_campoActivo != null)
           TecladoTactil(
@@ -394,7 +467,14 @@ class _PlacaPageState extends State<PlacaPage> {
             child: const Icon(Icons.arrow_back, color: Colors.white, size: 22)),
         ),
         if (showBack) const SizedBox(width: 14),
-        Text(titulo, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1)),
+        Expanded(
+          child: Text(
+            titulo,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 1),
+          ),
+        ),
       ])),
     );
   }

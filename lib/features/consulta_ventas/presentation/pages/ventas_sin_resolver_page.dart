@@ -195,33 +195,56 @@ class _VentasSinResolverPageState extends State<VentasSinResolverPage> {
   // ============================================================
 
   Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          InkWell(
-            onTap: () => Navigator.pop(context),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: Colors.white.withAlpha(51), borderRadius: BorderRadius.circular(8)),
-              child: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
-            ),
-          ),
-          const SizedBox(width: 16),
-          const Expanded(child: Text('VENTAS SIN RESOLVER', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold))),
+    final isMobile = MediaQuery.of(context).size.width < 650;
+    final badges = Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(color: Colors.white.withAlpha(51), borderRadius: BorderRadius.circular(20)),
+          child: Text('$_totalVentas ventas', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        ),
+        if (_jornadaId != null)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(color: Colors.white.withAlpha(51), borderRadius: BorderRadius.circular(20)),
-            child: Text('$_totalVentas ventas', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: Colors.green.withAlpha(160), borderRadius: BorderRadius.circular(20)),
+            child: Text('Jornada: $_jornadaId', style: const TextStyle(color: Colors.white, fontSize: 12)),
           ),
-          if (_jornadaId != null) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: Colors.green.withAlpha(150), borderRadius: BorderRadius.circular(20)),
-              child: Text('Jornada: $_jornadaId', style: const TextStyle(color: Colors.white, fontSize: 12)),
-            ),
+      ],
+    );
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: isMobile ? 10 : 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              InkWell(
+                onTap: () => Navigator.pop(context),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.white.withAlpha(51), borderRadius: BorderRadius.circular(8)),
+                  child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'VENTAS SIN RESOLVER',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white, fontSize: isMobile ? 18 : 22, fontWeight: FontWeight.bold),
+                ),
+              ),
+              if (!isMobile) badges,
+            ],
+          ),
+          if (isMobile) ...[
+            const SizedBox(height: 8),
+            badges,
           ],
         ],
       ),
@@ -634,6 +657,90 @@ class _VentasSinResolverPageState extends State<VentasSinResolverPage> {
   Widget _buildTabla() {
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (constraints.maxWidth < 650) {
+          return ListView.separated(
+            padding: const EdgeInsets.all(10),
+            itemCount: _ventas.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (_, i) {
+              final venta = _ventas[i];
+              final isSelected = _ventaSeleccionada?.id == venta.id;
+              return InkWell(
+                onTap: () {
+                  final nextSelected = !isSelected;
+                  setState(() {
+                    _ventaSeleccionada = nextSelected ? venta : null;
+                    _appTerpelPuedeGestionar = false;
+                  });
+                  if (nextSelected) _verificarEstadoAppTerpel(venta);
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isSelected ? const Color(0xFFBA0C2F).withAlpha(20) : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isSelected ? const Color(0xFFBA0C2F) : Colors.grey.shade200,
+                      width: isSelected ? 1.8 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isSelected ? Icons.check_box : Icons.check_box_outline_blank,
+                            size: 20,
+                            color: isSelected ? const Color(0xFFBA0C2F) : Colors.grey.shade500,
+                          ),
+                          const SizedBox(width: 8),
+                          Text('#${venta.id}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                          const SizedBox(width: 6),
+                          Text('(${venta.prefijo})', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                          const Spacer(),
+                          _buildProcesoChip(venta.proceso),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              venta.producto,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            venta.totalFormateado,
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFFBA0C2F)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(venta.cantidadFormateada, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                          const SizedBox(width: 8),
+                          Text(_formatFecha(venta.fecha), style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                          if (venta.placa != null && venta.placa!.isNotEmpty) ...[
+                            const Spacer(),
+                            Text(venta.placa!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        }
+
         return SingleChildScrollView(
           scrollDirection: Axis.vertical,
           child: SingleChildScrollView(
@@ -717,21 +824,32 @@ class _VentasSinResolverPageState extends State<VentasSinResolverPage> {
   // ============================================================
 
   Widget _buildPaginacion() {
+    final isMobile = MediaQuery.of(context).size.width < 650;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 16, vertical: isMobile ? 8 : 12),
       decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16))),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(onPressed: _paginaActual > 1 ? _paginaAnterior : null, icon: const Icon(Icons.chevron_left), color: const Color(0xFFBA0C2F), disabledColor: Colors.grey.shade400),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: 6),
             decoration: BoxDecoration(color: const Color(0xFFBA0C2F).withAlpha(20), borderRadius: BorderRadius.circular(20)),
-            child: Text('Página $_paginaActual de $_totalPaginas', style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFFBA0C2F))),
+            child: Text(
+              isMobile ? 'Pág. $_paginaActual/$_totalPaginas' : 'Página $_paginaActual de $_totalPaginas',
+              style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFFBA0C2F), fontSize: 13),
+            ),
           ),
           IconButton(onPressed: _paginaActual < _totalPaginas ? _paginaSiguiente : null, icon: const Icon(Icons.chevron_right), color: const Color(0xFFBA0C2F), disabledColor: Colors.grey.shade400),
-          const SizedBox(width: 20),
-          Text('Mostrando ${_ventas.length} de $_totalVentas', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          SizedBox(width: isMobile ? 8 : 20),
+          Flexible(
+            child: Text(
+              isMobile ? '${_ventas.length} de $_totalVentas' : 'Mostrando ${_ventas.length} de $_totalVentas',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5),
+            ),
+          ),
         ],
       ),
     );
