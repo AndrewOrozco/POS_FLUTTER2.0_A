@@ -321,8 +321,15 @@ class _GestionarVentaPageState extends State<GestionarVentaPage> {
         }
       });
 
-      if (!cliente.encontrado) {
-        await _ofrecerModoContingencia(identificacion, 'cliente no encontrado o servicio no disponible');
+      final esConsumidorFinalValido = cliente.esConsumidorFinal ||
+          (_tipoSeleccionado?.esConsumidorFinal ?? false) ||
+          identificacion == '222222222222';
+
+      if (!cliente.encontrado && !esConsumidorFinalValido) {
+        await _ofrecerModoContingencia(
+          identificacion,
+          'cliente no encontrado o servicio no disponible',
+        );
       }
     } catch (e) {
       setState(() => _consultandoCliente = false);

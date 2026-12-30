@@ -1477,6 +1477,23 @@ class ApiConsultasService {
     }
   }
 
+  /// Reenviar una Factura Electrónica pendiente al proveedor FE (7011 / DIAN)
+  Future<Map<String, dynamic>> reenviarFacturaElectronica(int movimientoId) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/ventas/reenviar-fe/$movimientoId'),
+        headers: {'Content-Type': 'application/json'},
+      ).timeout(const Duration(seconds: 25));
+      if (response.statusCode == 200) {
+        return json.decode(response.body) as Map<String, dynamic>;
+      }
+      return {'exito': false, 'estado': 'RECHAZADA', 'mensaje': 'Error HTTP ${response.statusCode}'};
+    } catch (e) {
+      debugPrint('[ApiConsultas] Error reenviarFacturaElectronica: $e');
+      return {'exito': false, 'estado': 'RECHAZADA', 'mensaje': 'Error de conexión: $e'};
+    }
+  }
+
   /// Consultar ventas procesadas por APP TERPEL en la jornada activa
   Future<Map<String, dynamic>> getVentasAppTerpel({
     int promotorId = 0,

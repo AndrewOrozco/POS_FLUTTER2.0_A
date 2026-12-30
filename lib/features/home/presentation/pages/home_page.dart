@@ -257,10 +257,123 @@ class _HomePageState extends State<HomePage> {
         ? const Duration(seconds: 10)
         : const Duration(seconds: 5);
 
+    if (notif.type == 'turno_iniciado' || notif.type == 'turno_cerrado') {
+      _mostrarTransicionTurno(
+        esInicio: notif.type == 'turno_iniciado',
+        titulo: notif.title,
+        detalle: notif.message,
+        type: type,
+        duration: duration,
+      );
+      return;
+    }
+
     TopNotification.show(
       context,
       message: notif.title,
       subtitle: notif.message,
+      type: type,
+      duration: duration,
+    );
+  }
+
+  Future<void> _mostrarTransicionTurno({
+    required bool esInicio,
+    required String titulo,
+    required String detalle,
+    required NotificationType type,
+    required Duration duration,
+  }) async {
+    final accent = esInicio ? const Color(0xFF15803D) : const Color(0xFFBA0C2F);
+    final accion = esInicio ? 'INICIANDO TURNO...' : 'CERRANDO TURNO...';
+    final icono = esInicio ? Icons.play_circle_filled_rounded : Icons.stop_circle_rounded;
+
+    // Mostrar overlay suave de transición mientras se sincroniza el estado del turno
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Center(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              width: 340,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icono, color: accent, size: 44),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    accion,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color: accent,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    detalle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF374151),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: 180,
+                    child: LinearProgressIndicator(
+                      color: accent,
+                      backgroundColor: accent.withValues(alpha: 0.15),
+                      minHeight: 5,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await Future.wait([
+      context.read<SessionProvider>().inicializar(),
+      Future.delayed(const Duration(milliseconds: 1100)),
+    ]);
+
+    if (!mounted) return;
+    // Cerrar el diálogo de transición y volver limpio al Home
+    Navigator.of(context).popUntil((route) => route.isFirst);
+
+    TopNotification.show(
+      context,
+      message: titulo,
+      subtitle: detalle,
       type: type,
       duration: duration,
     );

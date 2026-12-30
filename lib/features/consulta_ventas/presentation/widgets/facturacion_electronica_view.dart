@@ -89,8 +89,38 @@ class _FacturacionElectronicaViewState extends State<FacturacionElectronicaView>
   Future<void> _enviarOImprimirFE(Map<String, dynamic> venta) async {
     final movId = (venta['id'] as num?)?.toInt() ?? 0;
     if (movId <= 0) return;
+    final esEmitida = venta['estado_fe'] == 'EMITIDA';
 
     setState(() => _procesandoId = movId);
+
+    if (!esEmitida) {
+      // Primero reenviar/transmitir al proveedor FE (7011 / DIAN) y reportar si fue aceptada o rechazada
+      final res = await _api.reenviarFacturaElectronica(movId);
+      if (!mounted) return;
+      setState(() => _procesandoId = null);
+
+      if (res['exito'] == true) {
+        TopNotification.show(
+          context,
+          message: 'FE #$movId emitida con éxito',
+          subtitle: res['mensaje']?.toString(),
+          type: NotificationType.success,
+        );
+        _cargar();
+      } else {
+        final estado = (res['estado'] ?? 'RECHAZADA').toString();
+        TopNotification.show(
+          context,
+          message: 'FE #$movId $estado',
+          subtitle: res['mensaje']?.toString() ?? 'No aceptada por el proveedor FE',
+          type: NotificationType.error,
+          duration: const Duration(seconds: 7),
+        );
+      }
+      return;
+    }
+
+    // Si ya está EMITIDA, solo reimprimir copia en el servicio de impresión (8001)
     final res = await _api.imprimirVenta(
       movimientoId: movId,
       reportType: 'FACTURA-ELECTRONICA',
@@ -101,15 +131,14 @@ class _FacturacionElectronicaViewState extends State<FacturacionElectronicaView>
     if (res['exito'] == true) {
       TopNotification.show(
         context,
-        message: 'Factura Electrónica #$movId procesada',
+        message: 'Copia FE #$movId enviada a impresora',
         subtitle: res['mensaje']?.toString(),
         type: NotificationType.success,
       );
-      _cargar();
     } else {
       TopNotification.show(
         context,
-        message: 'No se pudo emitir/imprimir FE #$movId',
+        message: 'No se pudo reimprimir FE #$movId',
         subtitle: res['mensaje']?.toString(),
         type: NotificationType.warning,
       );
@@ -453,7 +482,7 @@ class _FacturacionElectronicaViewState extends State<FacturacionElectronicaView>
                       child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                     )
                   : Icon(esEmitida ? Icons.print_outlined : Icons.send_outlined, size: 16),
-              label: Text(esEmitida ? 'Reimprimir' : 'Emitir FE', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              label: Text(esEmitida ? 'Reimprimir' : 'Reenviar FE', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: esEmitida ? const Color(0xFF374151) : const Color(0xFF1D4ED8),
                 foregroundColor: Colors.white,

@@ -363,43 +363,61 @@ class _AnulacionesViewState extends State<AnulacionesView> {
   }
   // Detalle visual de la venta seleccionada simulando un ticket
   Widget _buildDetalleVenta(Map<String, dynamic> venta) {
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
+    final fechaRaw = (venta['fecha'] ?? '').toString();
+    final fechaCorta = fechaRaw.contains('.') ? fechaRaw.split('.').first : fechaRaw;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: Colors.red.shade50, shape: BoxShape.circle),
-                child: const Icon(Icons.receipt_long, color: Color(0xFFBA0C2F), size: 32),
+                child: const Icon(Icons.receipt_long, color: Color(0xFFBA0C2F), size: 28),
               ),
-              const SizedBox(width: 16),
-              const Text('Resumen de\nTransacción', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, height: 1.2)),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Text(
+                  'Resumen de\nTransacción',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, height: 1.2),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 20),
           _buildDetailRow('Nro. Recibo', venta['nro'].toString(), isBold: true),
-          const Divider(height: 24),
+          const Divider(height: 20),
           _buildDetailRow('Prefijo', venta['prefijo'].toString()),
-          const Divider(height: 24),
-          _buildDetailRow('Fecha y Hora', venta['fecha'].toString()),
-          const Divider(height: 24),
+          const Divider(height: 20),
+          _buildDetailRow('Fecha y Hora', fechaCorta),
+          const Divider(height: 20),
           _buildDetailRow('Responsable', venta['promotor'].toString()),
-          const Spacer(),
+          const SizedBox(height: 20),
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.grey.shade200)
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.grey.shade200),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('TOTAL', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-                Text('\$ ${NumberFormat("#,##0", "es_CO").format(venta['valor'])}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: Color(0xFFBA0C2F))),
+                const Text('TOTAL', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.grey)),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '\$ ${NumberFormat("#,##0", "es_CO").format(venta['valor'])}',
+                      style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFBA0C2F)),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -412,8 +430,21 @@ class _AnulacionesViewState extends State<AnulacionesView> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 16)),
-        Text(value, style: TextStyle(fontWeight: isBold ? FontWeight.w900 : FontWeight.w600, fontSize: isBold ? 18 : 16, color: const Color(0xFF1A1A1A))),
+        Text(label, style: TextStyle(color: Colors.grey.shade600, fontSize: 14.5)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: isBold ? FontWeight.w900 : FontWeight.w600,
+              fontSize: isBold ? 17 : 14.5,
+              color: const Color(0xFF1A1A1A),
+            ),
+          ),
+        ),
       ],
     );
   }

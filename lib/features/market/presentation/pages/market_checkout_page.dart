@@ -771,42 +771,53 @@ class _MarketCheckoutPageState extends State<MarketCheckoutPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: _imprimir,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1976D2),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.green.shade200),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.print_rounded, size: 18, color: Colors.green.shade700),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _esUltimaVentaFE
+                            ? 'Factura electrónica e impresión automática en curso'
+                            : 'Impresión automática enviada a impresora',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.green.shade800,
+                        ),
+                      ),
                     ),
-                    icon: const Icon(Icons.print),
-                    label: const Text('IMPRIMIR',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 15),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
-                  const SizedBox(width: 16),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('VOLVER',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('VOLVER A KIOSKO',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
               ),
             ],
           ),
@@ -897,8 +908,14 @@ class _DialogoFacturacionElectronicaMarketState
     final tipos = await _api.getTiposIdentificacion();
     if (mounted) {
       setState(() {
-        _tipos = tipos.where((t) => !t.esConsumidorFinal).toList();
-        _tipoSeleccionado = _tipos.isNotEmpty ? _tipos.first : null;
+        _tipos = tipos;
+        final cf = tipos.where((t) => t.esConsumidorFinal).firstOrNull;
+        _tipoSeleccionado = cf ?? (tipos.isNotEmpty ? tipos.first : null);
+        if (_tipoSeleccionado?.esConsumidorFinal == true) {
+          _idCtrl.text = _tipoSeleccionado!.identificacionDefecto.isNotEmpty
+              ? _tipoSeleccionado!.identificacionDefecto
+              : '222222222222';
+        }
         _cargandoTipos = false;
       });
     }
@@ -927,7 +944,9 @@ class _DialogoFacturacionElectronicaMarketState
         setState(() {
           _clienteEncontrado = cliente;
           _buscando = false;
-          if (!cliente.encontrado) {
+          if (!cliente.encontrado &&
+              !(_tipoSeleccionado?.esConsumidorFinal ?? false) &&
+              id != '222222222222') {
             _error = 'Cliente no registrado. Se facturará como CONSUMIDOR FINAL.';
           }
         });
@@ -1093,7 +1112,13 @@ class _DialogoFacturacionElectronicaMarketState
                           _tipoSeleccionado = v;
                           _clienteEncontrado = null;
                           _error = null;
-                          _idCtrl.clear();
+                          if (v?.esConsumidorFinal == true) {
+                            _idCtrl.text = v!.identificacionDefecto.isNotEmpty
+                                ? v.identificacionDefecto
+                                : '222222222222';
+                          } else {
+                            _idCtrl.clear();
+                          }
                         }),
                       ),
                     ),

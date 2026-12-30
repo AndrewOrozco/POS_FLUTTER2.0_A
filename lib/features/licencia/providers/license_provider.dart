@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/services/api_consultas_service.dart';
 
@@ -7,11 +8,13 @@ class LicenseStatus {
   final bool licenciado;
   final String? fingerprint;
   final String mensaje;
+  final bool sinConexionBackend;
 
   const LicenseStatus({
     required this.licenciado,
     required this.mensaje,
     this.fingerprint,
+    this.sinConexionBackend = false,
   });
 
   factory LicenseStatus.noLicenciado(String fingerprint) => LicenseStatus(
@@ -22,7 +25,8 @@ class LicenseStatus {
 
   factory LicenseStatus.error() => const LicenseStatus(
         licenciado: false,
-        mensaje: 'Error verificando licencia',
+        mensaje: 'Esperando conexión con el servidor local...',
+        sinConexionBackend: true,
       );
 }
 
@@ -41,32 +45,97 @@ class LicenseProvider extends ChangeNotifier {
   bool _restaurando = false;
   String? _errorActivacion;
   String? _exitoActivacion;
+  Timer? _retryTimer;
+  bool _verificandoSilencioso = false;
 
   LicenseStatus get status => _status;
   bool get isLicensed => _status.licenciado;
+  bool get sinConexionBackend => _status.sinConexionBackend;
   bool get cargando => _cargando;
   bool get activando => _activando;
   bool get restaurando => _restaurando;
   String? get errorActivacion => _errorActivacion;
   String? get exitoActivacion => _exitoActivacion;
 
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
   /// Verifica el estado de la licencia al arrancar la app.
-  Future<void> checkLicense() async {
-    _cargando = true;
-    notifyListeners();
-    try {
-      final result = await _api.getLicenciaStatus();
-      _status = LicenseStatus(
-        licenciado: result['licenciado'] == true,
-        mensaje: result['mensaje'] ?? '',
-        fingerprint: result['fingerprint']?.toString(),
-      );
-    } catch (e) {
-      _status = LicenseStatus.error();
-    } finally {
-      _cargando = false;
+  /// Si el backend aún no responde, inicia un auto-reintento silencioso cada 4 s
+  /// para entrar al Home automáticamente apenas levante el servidor.
+  Future<void> checkLicense({bool silencioso = false}) async {
+    if (silencioso) {
+      if (_verificandoSilencioso || _activando || _restaurando) return;
+      _verificandoSilencioso = true;
+    } else {
+      _cargando = true;
       notifyListeners();
     }
+
+    try {
+      final result = await _api.getLicenciaStatus();
+      final tieneFingerprint = (result['fingerprint']?.toString() ?? '').trim().isNotEmpty;
+      final licenciado = result['licenciado'] == true;
+      // Si el backend no respondió, getLicenciaStatus devuelve licenciado=false y sin fingerprint
+      final sinConexion = !licenciado && !tieneFingerprint;
+
+      final nuevoEstado = LicenseStatus(
+        licenciado: licenciado,
+        mensaje: sinConexion
+            ? 'Esperando conexión con el servidor local...'
+            : (result['mensaje'] ?? ''),
+        fingerprint: tieneFingerprint ? result['fingerprint'].toString() : null,
+        sinConexionBackend: sinConexion,
+      );
+
+      final cambio = nuevoEstado.licenciado != _status.licenciado ||
+          nuevoEstado.fingerprint != _status.fingerprint ||
+          nuevoEstado.sinConexionBackend != _status.sinConexionBackend;
+
+      _status = nuevoEstado;
+
+      if (_status.licenciado) {
+        _detenerAutoReintento();
+      } else {
+        _iniciarAutoReintento();
+      }
+
+      if (!silencioso || cambio) {
+        notifyListeners();
+      }
+    } catch (e) {
+      _status = LicenseStatus.error();
+      _iniciarAutoReintento();
+      if (!silencioso) {
+        notifyListeners();
+      }
+    } finally {
+      if (silencioso) {
+        _verificandoSilencioso = false;
+      } else {
+        _cargando = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _iniciarAutoReintento() {
+    if (_retryTimer != null && _retryTimer!.isActive) return;
+    _retryTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (_status.licenciado) {
+        _detenerAutoReintento();
+        return;
+      }
+      checkLicense(silencioso: true);
+    });
+  }
+
+  void _detenerAutoReintento() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   /// Activa la licencia con el código ingresado.

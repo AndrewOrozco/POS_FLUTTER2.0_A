@@ -38,6 +38,13 @@ class _TerpelLicensePageState extends State<TerpelLicensePage>
     _pulse = Tween<double>(begin: 1.0, end: 1.08).animate(
       CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
     );
+    // Asegurar que el provider global arranque el auto-reintento silencioso
+    if (!widget.fromSettings) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<LicenseProvider>().checkLicense(silencioso: true);
+      });
+    }
   }
 
   @override
@@ -65,6 +72,16 @@ class _TerpelLicensePageState extends State<TerpelLicensePage>
 
   @override
   Widget build(BuildContext context) {
+    // Si viene desde el arranque (fromSettings: false), reutilizar el LicenseProvider
+    // global de _LicenseGate para que al reconectar/activar pase directo a HomePage.
+    if (!widget.fromSettings) {
+      return Consumer<LicenseProvider>(
+        builder: (ctx, provider, _) => provider.isLicensed && provider.exitoActivacion != null
+            ? _buildExitoTotal(provider.exitoActivacion!)
+            : _buildMain(ctx, provider),
+      );
+    }
+
     return ChangeNotifierProvider(
       create: (_) => LicenseProvider()..checkLicense(),
       child: Consumer<LicenseProvider>(

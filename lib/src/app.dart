@@ -6,6 +6,7 @@ import '../core/config/app_env.dart';
 import '../core/providers/session_provider.dart';
 import '../core/providers/eds_provider.dart';
 import '../core/services/payment_websocket_service.dart';
+import '../features/boot/presentation/pages/boot_splash_page.dart';
 import '../features/home/presentation/pages/home_page.dart';
 import '../features/licencia/presentation/pages/license_page.dart';
 import '../features/licencia/providers/license_provider.dart';
@@ -39,7 +40,7 @@ class App extends StatelessWidget {
         title: AppConstants.appTitle,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.theme,
-        home: const _LicenseGate(),
+        home: const BootSplashPage(),
       ),
     );
   }
@@ -51,21 +52,41 @@ class App extends StatelessWidget {
 /// • Si la licencia está activa → [HomePage]
 ///
 /// Mentre carga muestra un splash minimalista para evitar flash de contenido.
-class _LicenseGate extends StatelessWidget {
+class _LicenseGate extends StatefulWidget {
   const _LicenseGate();
+
+  @override
+  State<_LicenseGate> createState() => _LicenseGateState();
+}
+
+class _LicenseGateState extends State<_LicenseGate> {
+  bool _estabaSinLicencia = false;
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<LicenseProvider>();
 
-    // Cargando — splash mínimo
+    // Cargando inicial — splash mínimo
     if (provider.cargando) {
       return const _SplashScreen();
     }
 
-    // Sin licencia → pantalla de activación (sin botón volver)
+    // Sin licencia o esperando a que arranque el backend
     if (!provider.isLicensed) {
+      _estabaSinLicencia = true;
       return const TerpelLicensePage(fromSettings: false);
+    }
+
+    // Si acaba de recuperarse la conexión con el backend y ya está licenciado,
+    // recargar EDS, turno activo y caras configuradas automáticamente.
+    if (_estabaSinLicencia) {
+      _estabaSinLicencia = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<EdsProvider>().cargar();
+        context.read<SessionProvider>().inicializar();
+        context.read<StatusPumpProvider>().cargarCarasConfiguradas();
+      });
     }
 
     // Licenciado → app normal

@@ -176,6 +176,7 @@ class StatusPumpProvider extends ChangeNotifier {
   void initialize({String host = 'http://127.0.0.1', int port = 5000}) {
     debugPrint('[StatusPumpProvider] Inicializando conexión a $host:$port');
 
+    _estadoSubscription?.cancel();
     _estadoSubscription = _socketService.estadoSurtidorStream.listen(
       _onEstadoSurtidorRecibido,
       onError: (error) {
@@ -185,6 +186,7 @@ class StatusPumpProvider extends ChangeNotifier {
       },
     );
 
+    _connectionSubscription?.cancel();
     _connectionSubscription = _socketService.connectionStatusStream.listen(
       (connected) {
         _isConnected = connected;
@@ -237,14 +239,35 @@ class StatusPumpProvider extends ChangeNotifier {
       // CASO 1: IDLE / EN ESPERA (Estado 100)
       // ─────────────────────────────────────────────────────────────
       if (estado.estado == EstadoSurtidor.idle) {
-        // Solo remover si NO estamos en fin de despacho activo
-        if (existente == null || !existente.esFinDespacho) {
-          _surtidores.remove(cara);
-          if (_caraSeleccionada == cara) {
-            _caraSeleccionada = surtidoresActivos.firstOrNull?.cara;
-          }
-          notifyListeners();
+        // Si ya estamos en fin de despacho activo, ignorar IDLE para respetar el temporizador
+        if (existente != null && existente.esFinDespacho) {
+          return;
         }
+
+        // Si venía DESPACHANDO con venta real (monto > 0 o volumen > 0) y el surtidor
+        // saltó directo a IDLE sin enviar 105/106, promover a FIN DE DESPACHO para
+        // no perder la tarjeta ni los botones de Asignar datos / Medios de pago.
+        if (existente != null &&
+            existente.esDespachando &&
+            (existente.monto > 0 || existente.volumen > 0)) {
+          debugPrint(
+            '[STATUS_PUMP_AUDIT] Cara $cara saltó de DESPACHO a IDLE con venta '
+            '(${existente.monto} / ${existente.volumen}) -> Promovida a FIN DE DESPACHO',
+          );
+          _registrarFinDespacho(
+            cara: cara,
+            estadoEntrante: estado.copyWith(estado: EstadoSurtidor.terminatedPEOT),
+            existente: existente,
+          );
+          return;
+        }
+
+        // Solo remover si nunca hubo venta (descolgó y colgó en $0)
+        _surtidores.remove(cara);
+        if (_caraSeleccionada == cara) {
+          _caraSeleccionada = surtidoresActivos.firstOrNull?.cara;
+        }
+        notifyListeners();
         return;
       }
 
@@ -253,65 +276,11 @@ class StatusPumpProvider extends ChangeNotifier {
       // ─────────────────────────────────────────────────────────────
       if (estado.estado == EstadoSurtidor.terminatedPEOT ||
           estado.estado == EstadoSurtidor.terminatedFEOT) {
-        
-        final yaEnFin = existente != null && existente.esFinDespacho;
-
-        // Si ya estamos en fin de despacho y llega un evento secundario con monto 0 (ej. reseteo 106 en CoreGilbarco),
-        // ignorar para no sobrescribir la venta final ni el contador
-        if (yaEnFin && estado.monto <= 0 && existente.monto > 0) {
-          debugPrint('[STATUS_PUMP_AUDIT] Cara $cara: ignorando evento 106 duplicado con monto 0. Venta preservada: ${existente.monto}');
-          return;
-        }
-
-        final montoFinal = estado.monto > 0 ? estado.monto : (existente?.monto ?? 0.0);
-        final volumenFinal = estado.volumen > 0 ? estado.volumen : (existente?.volumen ?? 0.0);
-        final gestionada = existente?.gestionaVenta ?? false;
-        final esEspecial = existente?.esVentaEspecial ?? false;
-
-        // Calcular duración del temporizador: 10s si ya fue gestionada, 80s si está pendiente
-        final segundosExpiracion = (gestionada || esEspecial)
-            ? tiempoExpiracionGestionadaSegundos
-            : tiempoExpiracionNoGestionadaSegundos;
-
-        // Si es la primera vez que entra a fin de despacho, crear deadline
-        final deadline = yaEnFin && existente.deadlineFin != null
-            ? existente.deadlineFin!
-            : DateTime.now().add(Duration(seconds: segundosExpiracion));
-
-        final actualizado = (existente ?? estado).copyWith(
-          estado: estado.estado,
-          fase: StatusPumpFase.finDespacho,
-          monto: montoFinal,
-          volumen: volumenFinal,
-          precioUnidad: estado.precioUnidad > 0 ? estado.precioUnidad : existente?.precioUnidad,
-          producto: estado.producto.isNotEmpty ? estado.producto : existente?.producto,
-          deadlineFin: deadline,
+        _registrarFinDespacho(
+          cara: cara,
+          estadoEntrante: estado,
+          existente: existente,
         );
-
-        _surtidores[cara] = actualizado;
-        debugPrint('[STATUS_PUMP_AUDIT] Fin despacho registrado en cara $cara: monto=$montoFinal vol=$volumenFinal expiraEn=${segundosExpiracion}s');
-
-        // Notificar venta terminada para impresión automática
-        if (!yaEnFin) {
-          debugPrint('[StatusPumpProvider] Venta terminada en cara $cara - monto: $montoFinal, expira en ${segundosExpiracion}s');
-          _ventaTerminadaController.add(VentaTerminada(cara: cara, monto: montoFinal));
-
-          // Verificar si tenía APP TERPEL asignado
-          if (existente?.medioPagoEspecial != null &&
-              existente!.medioPagoEspecial!.toUpperCase().contains('APP TERPEL')) {
-            _appTerpelTerminadaController.add(AppTerpelVentaTerminada(
-              cara: cara,
-              monto: montoFinal,
-              medioPago: existente.medioPagoEspecial!,
-            ));
-          }
-
-          // Consultar asincrónicamente si LazoExpress ya insertó la venta en backend
-          _consultarInsercionLazoExpress(cara);
-        }
-
-        _asegurarTimerExpiracion();
-        notifyListeners();
         return;
       }
 
@@ -367,6 +336,83 @@ class StatusPumpProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('[StatusPumpProvider] Error parseando estado: $e');
     }
+  }
+
+  /// Transiciona una cara a [StatusPumpFase.finDespacho] preservando los totales
+  /// finales y activando el temporizador de ventana de gestión (80s / 10s).
+  void _registrarFinDespacho({
+    required int cara,
+    required SurtidorEstado estadoEntrante,
+    required SurtidorEstado? existente,
+  }) {
+    final yaEnFin = existente != null && existente.esFinDespacho;
+
+    // Si ya estamos en fin de despacho y llega un evento secundario con monto 0,
+    // ignorar para no sobrescribir la venta final ni el contador
+    if (yaEnFin && estadoEntrante.monto <= 0 && existente.monto > 0) {
+      debugPrint(
+        '[STATUS_PUMP_AUDIT] Cara $cara: ignorando evento fin duplicado con monto 0. '
+        'Venta preservada: ${existente.monto}',
+      );
+      return;
+    }
+
+    final montoFinal =
+        estadoEntrante.monto > 0 ? estadoEntrante.monto : (existente?.monto ?? 0.0);
+    final volumenFinal =
+        estadoEntrante.volumen > 0 ? estadoEntrante.volumen : (existente?.volumen ?? 0.0);
+    final gestionada = existente?.gestionaVenta ?? false;
+    final esEspecial = existente?.esVentaEspecial ?? false;
+
+    final segundosExpiracion = (gestionada || esEspecial)
+        ? tiempoExpiracionGestionadaSegundos
+        : tiempoExpiracionNoGestionadaSegundos;
+
+    final deadline = yaEnFin && existente.deadlineFin != null
+        ? existente.deadlineFin!
+        : DateTime.now().add(Duration(seconds: segundosExpiracion));
+
+    final actualizado = (existente ?? estadoEntrante).copyWith(
+      estado: estadoEntrante.estado,
+      fase: StatusPumpFase.finDespacho,
+      monto: montoFinal,
+      volumen: volumenFinal,
+      precioUnidad: estadoEntrante.precioUnidad > 0
+          ? estadoEntrante.precioUnidad
+          : existente?.precioUnidad,
+      producto: estadoEntrante.producto.isNotEmpty
+          ? estadoEntrante.producto
+          : existente?.producto,
+      deadlineFin: deadline,
+    );
+
+    _surtidores[cara] = actualizado;
+    debugPrint(
+      '[STATUS_PUMP_AUDIT] Fin despacho registrado en cara $cara: '
+      'monto=$montoFinal vol=$volumenFinal expiraEn=${segundosExpiracion}s',
+    );
+
+    if (!yaEnFin) {
+      debugPrint(
+        '[StatusPumpProvider] Venta terminada en cara $cara - '
+        'monto: $montoFinal, expira en ${segundosExpiracion}s',
+      );
+      _ventaTerminadaController.add(VentaTerminada(cara: cara, monto: montoFinal));
+
+      if (existente?.medioPagoEspecial != null &&
+          existente!.medioPagoEspecial!.toUpperCase().contains('APP TERPEL')) {
+        _appTerpelTerminadaController.add(AppTerpelVentaTerminada(
+          cara: cara,
+          monto: montoFinal,
+          medioPago: existente.medioPagoEspecial!,
+        ));
+      }
+
+      _consultarInsercionLazoExpress(cara);
+    }
+
+    _asegurarTimerExpiracion();
+    notifyListeners();
   }
 
   /// Inicia el temporizador de 1 segundo para la cuenta regresiva de fin de despacho
